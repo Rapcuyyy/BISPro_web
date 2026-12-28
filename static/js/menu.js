@@ -10,13 +10,13 @@
   function setOpen(open, { focusToggle = false } = {}) {
     nav.classList.toggle("is-open", open);
     toggle.setAttribute("aria-expanded", String(open));
-    if (focusToggle) toggle.focus();
+    // preventScroll: header-nya sticky, jadi focus() biasa bisa membuat halaman ikut scroll.
+    if (focusToggle) toggle.focus({ preventScroll: true });
   }
 
+  // Fokus tetap di tombol saat menu dibuka; link berikutnya dicapai dengan Tab.
   toggle.addEventListener("click", () => {
-    const open = toggle.getAttribute("aria-expanded") !== "true";
-    setOpen(open);
-    if (open) menu.querySelector("a")?.focus();
+    setOpen(toggle.getAttribute("aria-expanded") !== "true");
   });
 
   // Tutup setelah memilih link, menekan Escape, klik di luar menu, atau layar melebar.
