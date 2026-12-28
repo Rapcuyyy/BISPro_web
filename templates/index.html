@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load static %}
 
 {% block title %}BISPro: Protein Lokal, Performa Maksimal{% endblock %}
 
@@ -13,8 +14,14 @@
       </svg>
       BISPro
     </a>
-    <nav aria-label="Navigasi utama">
-      <ul class="nav-links">
+    <nav class="site-nav" aria-label="Navigasi utama">
+      <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="menu-utama">
+        <svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path class="line-top" d="M4 7h16"/><path class="line-mid" d="M4 12h16"/><path class="line-bot" d="M4 17h16"/>
+        </svg>
+        <span class="visually-hidden">Menu</span>
+      </button>
+      <ul class="nav-links" id="menu-utama">
         <li><a href="#masalah">Masalah</a></li>
         <li><a href="#cara-kerja">Cara kerja</a></li>
         <li><a href="#produk">Produk</a></li>
@@ -151,8 +158,8 @@
     <div class="container cta">
       <h2>Mau ikut uji coba demplot?</h2>
       <p>Kami membuka kerja sama dengan peternak, koperasi, Kelompok Tani Ternak, pabrik pakan, dan divisi CSR/ESG perusahaan sawit.</p>
-      {# TODO: ganti href dengan nomor WhatsApp Business atau email tim BISPro #}
-      <a class="btn btn-accent" href="#kerja-sama">Hubungi tim BISPro</a>
+      <a class="btn btn-accent" href="mailto:rafadarussalam9@gmail.com?subject=Kerja%20sama%20BISPro">Kirim email ke tim BISPro</a>
+      <p class="contact-alt">atau tulis langsung ke <a href="mailto:rafadarussalam9@gmail.com">rafadarussalam9@gmail.com</a></p>
     </div>
   </section>
 </main>
@@ -164,3 +171,5 @@
   </div>
 </footer>
 {% endblock %}
+
+{% block scripts %}<script src="{% static 'js/menu.js' %}" defer></script>{% endblock %}
