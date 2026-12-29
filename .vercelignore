@@ -18,3 +18,5 @@ staticfiles/
 .vscode/
 .idea/
 .playwright-mcp/
+# Dokumentasi (screenshot README) tidak dibutuhkan server
+docs/
