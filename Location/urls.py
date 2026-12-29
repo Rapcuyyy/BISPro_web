@@ -1,8 +1,11 @@
 from django.urls import path
 
+from . import views
+
 app_name = "location"
 
 urlpatterns = [
-    # Tambahkan path view di sini, misalnya:
-    # path("", views.peta, name="peta"),
+    path("api/toko/", views.daftar_toko, name="api_toko"),
+    path("api/pemasok/", views.daftar_pemasok, name="api_pemasok"),
+    path("api/terdekat/", views.terdekat, name="api_terdekat"),
 ]
