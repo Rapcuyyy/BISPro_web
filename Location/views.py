@@ -9,9 +9,21 @@ Catatan: GeoJSON menyimpan koordinat sebagai [longitude, latitude].
 import math
 
 from django.http import JsonResponse
+from django.shortcuts import render
 from django.views.decorators.http import require_GET
 
 from .models import PemasokSawit, Toko
+
+# Titik awal kalau pengguna tidak mau berbagi lokasi (koordinat pusat kota).
+KOTA_PILIHAN = [
+    {"nama": "Bogor", "lat": -6.5971, "lng": 106.8060},
+    {"nama": "Depok", "lat": -6.4025, "lng": 106.7942},
+    {"nama": "Jakarta", "lat": -6.2088, "lng": 106.8456},
+    {"nama": "Bekasi", "lat": -6.2383, "lng": 106.9756},
+    {"nama": "Tangerang", "lat": -6.1783, "lng": 106.6319},
+    {"nama": "Sukabumi", "lat": -6.9277, "lng": 106.9300},
+    {"nama": "Serang", "lat": -6.1201, "lng": 106.1503},
+]
 
 MODEL_PER_TIPE = {
     "toko": Toko,
@@ -57,6 +69,12 @@ def feature_collection(features):
 
 def error(pesan, status=400):
     return JsonResponse({"error": pesan}, status=status)
+
+
+@require_GET
+def peta(request):
+    """GET /location/ : halaman peta. Datanya diambil lewat endpoint api/ di bawah."""
+    return render(request, "location/peta.html", {"kota_pilihan": KOTA_PILIHAN})
 
 
 @require_GET
