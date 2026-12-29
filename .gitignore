@@ -19,3 +19,4 @@ staticfiles/
 # Data lokasi asli (bisa berisi nomor HP dan alamat), jangan di-commit
 data_asli/
 data_kelompok/
+.vercel

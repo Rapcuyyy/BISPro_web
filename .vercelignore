@@ -1,0 +1,20 @@
+# File yang TIDAK ikut di-upload saat deploy ke Vercel (Vercel CLI tidak membaca .gitignore).
+# Rahasia dan konfigurasi lokal
+.env*
+.vercel
+# Data asli (bisa berisi nomor HP dan alamat) dan dokumen kelompok
+data_asli/
+data_kelompok/
+# Database lokal; di Vercel datanya ada di Neon Postgres
+db.sqlite3
+# Virtualenv, cache, hasil collectstatic lokal
+env/
+venv/
+__pycache__/
+*.pyc
+staticfiles/
+# Alat pengembangan
+.github/
+.vscode/
+.idea/
+.playwright-mcp/
