@@ -4,7 +4,15 @@ Endpoint data untuk peta Leaflet.
 Semua view mengembalikan GeoJSON (FeatureCollection), jadi di frontend cukup:
     fetch(url).then(r => r.json()).then(data => L.geoJSON(data).addTo(map));
 
+Tipe lokasi: toko, pemasok, konsumen, pilot.
+
 Catatan: GeoJSON menyimpan koordinat sebagai [longitude, latitude].
+
+Privasi konsumen (peta ini publik, titik peternak bisa jadi rumah orang):
+- Semua konsumen: alamat dan no_hp dikirim sebagai string kosong.
+- Konsumen jenis peternak: nama diganti "Peternak mitra", koordinat dibulatkan ke
+  2 desimal (sekitar 1 km), dan jarak dihitung dari koordinat yang sudah dibulatkan.
+  Koordinat asli tidak pernah keluar dari server. Nama asli hanya terlihat di admin.
 """
 import math
 
@@ -12,7 +20,7 @@ from django.http import JsonResponse
 from django.shortcuts import render
 from django.views.decorators.http import require_GET
 
-from .models import PemasokSawit, Toko
+from .models import Konsumen, PemasokSawit, PilotPlant, Toko
 
 # Titik awal kalau pengguna tidak mau berbagi lokasi (koordinat pusat kota).
 KOTA_PILIHAN = [
@@ -28,11 +36,17 @@ KOTA_PILIHAN = [
 MODEL_PER_TIPE = {
     "toko": Toko,
     "pemasok": PemasokSawit,
+    "konsumen": Konsumen,
+    "pilot": PilotPlant,
 }
 
 RADIUS_BUMI_KM = 6371.0088
 LIMIT_DEFAULT = 5
-LIMIT_MAKS = 50
+LIMIT_MAKS = 500
+
+NAMA_PETERNAK_PUBLIK = "Peternak mitra"
+JENIS_PILOT = "Pilot plant"
+DESIMAL_KOORDINAT_PETERNAK = 2  # sekitar 1 km
 
 
 def haversine_km(lat1, lng1, lat2, lng2):
@@ -44,23 +58,46 @@ def haversine_km(lat1, lng1, lat2, lng2):
     return 2 * RADIUS_BUMI_KM * math.asin(math.sqrt(a))
 
 
+def is_peternak(obj, tipe):
+    return tipe == "konsumen" and obj.jenis == Konsumen.Jenis.PETERNAK
+
+
+def koordinat_publik(obj, tipe):
+    """(lat, lng) yang boleh dikirim ke peta. Untuk peternak: dibulatkan, bukan koordinat asli."""
+    if is_peternak(obj, tipe):
+        return (
+            round(obj.latitude, DESIMAL_KOORDINAT_PETERNAK),
+            round(obj.longitude, DESIMAL_KOORDINAT_PETERNAK),
+        )
+    return obj.latitude, obj.longitude
+
+
 def ke_feature(obj, tipe, jarak_km=None):
+    """Satu lokasi sebagai GeoJSON Feature. Semua aturan privasi konsumen diterapkan di sini."""
+    lat, lng = koordinat_publik(obj, tipe)
     properties = {
         "id": obj.pk,
         "tipe": tipe,
-        "nama": obj.nama,
-        "jenis": obj.get_jenis_display(),
-        "alamat": obj.alamat,
+        "nama": NAMA_PETERNAK_PUBLIK if is_peternak(obj, tipe) else obj.nama,
+        "jenis": JENIS_PILOT if tipe == "pilot" else obj.get_jenis_display(),
+        "alamat": "" if tipe == "konsumen" else obj.alamat,
         "kota": obj.kota,
-        "no_hp": obj.no_hp,
+        "no_hp": "" if tipe == "konsumen" else obj.no_hp,
     }
     if jarak_km is not None:
         properties["jarak_km"] = round(jarak_km, 2)
     return {
         "type": "Feature",
-        "geometry": {"type": "Point", "coordinates": [obj.longitude, obj.latitude]},
+        "geometry": {"type": "Point", "coordinates": [lng, lat]},
         "properties": properties,
     }
+
+
+def daftar_aktif(tipe):
+    """Semua lokasi aktif satu tipe sebagai FeatureCollection."""
+    model = MODEL_PER_TIPE[tipe]
+    features = [ke_feature(obj, tipe) for obj in model.objects.filter(aktif=True)]
+    return JsonResponse(feature_collection(features))
 
 
 def feature_collection(features):
@@ -80,15 +117,25 @@ def peta(request):
 @require_GET
 def daftar_toko(request):
     """GET /location/api/toko/ : semua toko aktif."""
-    features = [ke_feature(t, "toko") for t in Toko.objects.filter(aktif=True)]
-    return JsonResponse(feature_collection(features))
+    return daftar_aktif("toko")
 
 
 @require_GET
 def daftar_pemasok(request):
     """GET /location/api/pemasok/ : semua pemasok sawit aktif."""
-    features = [ke_feature(p, "pemasok") for p in PemasokSawit.objects.filter(aktif=True)]
-    return JsonResponse(feature_collection(features))
+    return daftar_aktif("pemasok")
+
+
+@require_GET
+def daftar_konsumen(request):
+    """GET /location/api/konsumen/ : semua konsumen aktif (dengan aturan privasi)."""
+    return daftar_aktif("konsumen")
+
+
+@require_GET
+def daftar_pilot(request):
+    """GET /location/api/pilot/ : semua pilot plant aktif."""
+    return daftar_aktif("pilot")
 
 
 @require_GET
@@ -97,9 +144,10 @@ def terdekat(request):
     GET /location/api/terdekat/?lat=-6.59&lng=106.80&tipe=toko&limit=5
 
     Mengurutkan lokasi aktif dari yang paling dekat ke titik (lat, lng).
-    - tipe : "toko" (default) atau "pemasok"
-    - limit: jumlah hasil, 1 sampai 50 (default 5)
+    - tipe : "toko" (default), "pemasok", "konsumen", atau "pilot"
+    - limit: jumlah hasil, 1 sampai 500 (default 5)
     Jarak dihitung garis lurus (haversine), bukan jarak lewat jalan.
+    Untuk peternak, jarak dihitung dari koordinat yang sudah dibulatkan.
     """
     try:
         lat = float(request.GET["lat"])
@@ -123,7 +171,7 @@ def terdekat(request):
     limit = max(1, min(limit, LIMIT_MAKS))
 
     hasil = sorted(
-        ((obj, haversine_km(lat, lng, obj.latitude, obj.longitude)) for obj in model.objects.filter(aktif=True)),
+        ((obj, haversine_km(lat, lng, *koordinat_publik(obj, tipe))) for obj in model.objects.filter(aktif=True)),
         key=lambda pasangan: pasangan[1],
     )[:limit]
 
