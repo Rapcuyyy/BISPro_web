@@ -20,6 +20,8 @@
   display: flex; flex-direction: column; min-height: 0;
   background: var(--color-card); border-right: 1px solid var(--color-border);
 }
+.sheet-body, .view-daftar { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.sheet-handle, .detail { display: none; }
 .panel-head { padding: 1.25rem 1.25rem 1rem; border-bottom: 1px solid var(--color-muted); }
 .panel-head h1 { font-size: 1.35rem; margin-bottom: 1rem; }
 
@@ -108,10 +110,57 @@
 .legenda div { display: flex; align-items: center; gap: .55rem; }
 .leaflet-control-layers { border-radius: var(--radius-small) !important; font-family: var(--font); }
 
-/* HP: peta di atas, daftar di bawah */
+/* ---------- HP: peta fixed + bottom sheet ---------- */
 @media (max-width: 860px) {
-  .peta-layout { display: flex; flex-direction: column; height: auto; }
-  .peta-wrap { order: -1; height: 55vh; }
-  .panel { border-right: 0; }
-  .hasil { overflow: visible; }
+  .peta-layout { display: block; height: auto; }
+
+  /* Peta diam di tempat, memenuhi layar di bawah header */
+  .peta-wrap { position: fixed; inset: var(--header-h) 0 0 0; }
+
+  /* Kontrol bawah Leaflet (legenda, atribusi) ikut naik di atas sheet */
+  .leaflet-bottom { bottom: var(--sheet-offset, 0px); transition: bottom .3s var(--ease); }
+
+  .panel {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
+    height: calc(100dvh - var(--header-h) - 12px);
+    border-right: 0; border-radius: var(--radius) var(--radius) 0 0;
+    box-shadow: 0 -2px 4px rgb(20 83 45 / 6%), 0 -12px 32px rgb(20 83 45 / 14%);
+    transform: translateY(var(--sheet-y, 55%));
+    transition: transform .32s var(--ease);
+    will-change: transform;
+  }
+  html.is-dragging-sheet .panel,
+  html.is-dragging-sheet .leaflet-bottom { transition: none; }
+
+  .sheet-handle {
+    display: flex; align-items: center; justify-content: center; flex: none;
+    width: 100%; height: 32px; padding: 0;
+    background: transparent; border: 0; border-radius: var(--radius) var(--radius) 0 0;
+    cursor: grab; touch-action: none;
+  }
+  .sheet-handle:active { cursor: grabbing; }
+  .sheet-handle:focus-visible { outline-offset: -4px; }
+  .grabber { width: 44px; height: 5px; border-radius: 999px; background: #94A3B8; }
+
+  .sheet-body { display: block; overflow-y: auto; overscroll-behavior: contain; }
+  .view-daftar { display: block; }
+  .view-daftar[hidden] { display: none; }
+  .panel-head { padding-top: .25rem; }
+  .panel-head h1 { font-size: 1.2rem; margin-bottom: .75rem; }
+  .segment { white-space: nowrap; padding: 0 .5rem; font-size: .9rem; }
+  .hasil { overflow: visible; padding-bottom: 1.5rem; }
+
+  /* Detail lokasi di dalam sheet */
+  .detail { display: block; padding: 0 1.25rem 1.5rem; }
+  .detail[hidden] { display: none; }
+  .detail-back {
+    display: inline-flex; align-items: center; min-height: 44px; margin: 0 0 .5rem -.5rem; padding: 0 .75rem 0 .5rem;
+    font: inherit; font-weight: 700; color: var(--color-primary-dark);
+    background: transparent; border: 0; border-radius: 999px; cursor: pointer;
+  }
+  .detail-back:hover { background: var(--color-muted); }
+  .detail .popup-nama { font-size: 1.3rem; font-weight: 800; line-height: 1.25; margin: 0 0 .25rem; }
+  .detail .popup-jenis { margin: 0 0 1rem; color: var(--color-accent); font-weight: 700; font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; }
+  .detail .popup-baris { margin: 0 0 .5rem; color: var(--color-muted-foreground); }
+  .detail .popup-arah { display: flex; justify-content: center; min-height: 48px; margin-top: 1rem; }
 }

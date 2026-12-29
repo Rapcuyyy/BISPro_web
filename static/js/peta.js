@@ -1,15 +1,25 @@
 // Halaman peta BISPro: daftar toko/pemasok + peta Leaflet.
 // Data diambil dari endpoint di Location/views.py (format GeoJSON).
+// Desktop: panel kiri + popup Leaflet. HP (<= 860px): peta fixed + bottom sheet berisi daftar/detail.
 (function () {
   "use strict";
 
   const API = window.BISPRO_API;
   const KOTA = JSON.parse(document.getElementById("data-kota").textContent);
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const mobile = window.matchMedia("(max-width: 860px)");
 
   const LABEL = { toko: "toko", pemasok: "pemasok sawit" };
 
   const el = {
+    panel: document.getElementById("panel"),
+    handle: document.getElementById("sheet-handle"),
+    sheetBody: document.getElementById("sheet-body"),
+    viewDaftar: document.getElementById("view-daftar"),
+    detail: document.getElementById("detail"),
+    detailIsi: document.getElementById("detail-isi"),
+    detailBack: document.getElementById("detail-back"),
+    segmented: document.querySelector(".segmented"),
     segments: document.querySelectorAll(".segment"),
     btnLokasi: document.getElementById("btn-lokasi"),
     pilihKota: document.getElementById("pilih-kota"),
@@ -21,9 +31,10 @@
     tipe: "toko",
     asal: null,          // { lat, lng, label }
     cache: {},           // tipe -> GeoJSON semua lokasi
-    markers: new Map(),  // id -> L.marker
+    lokasi: new Map(),   // id -> { p, latlng, marker }
     aktifId: null,
     requestId: 0,
+    sheet: "half",       // peek | half | full (HP saja)
   };
 
   // ---------- Peta ----------
@@ -45,6 +56,7 @@
   const legenda = L.control({ position: "bottomleft" });
   legenda.onAdd = () => {
     const div = L.DomUtil.create("div", "legenda");
+    // Teks statis, tidak ada data dari pengguna/database.
     div.innerHTML =
       '<div><span class="swatch swatch-toko"></span>Toko BISPro</div>' +
       '<div><span class="swatch swatch-pemasok"></span>Pemasok sawit</div>' +
@@ -61,7 +73,15 @@
   const IKON = { toko: ikon("marker-toko", 22), pemasok: ikon("marker-pemasok", 24), asal: ikon("marker-asal", 20) };
   const IKON_AKTIF = { toko: ikon("marker-toko is-aktif", 22), pemasok: ikon("marker-pemasok is-aktif", 24) };
 
-  const geser = (latlng, zoom) => map.setView(latlng, zoom, { animate: !reducedMotion.matches });
+  const animasi = () => !reducedMotion.matches;
+
+  // Geser peta ke titik; di HP titiknya ditaruh di tengah area peta yang tidak tertutup sheet.
+  function geser(latlng, zoom) {
+    const tertutup = tinggiSheetTerlihat();
+    if (!tertutup) return map.setView(latlng, zoom, { animate: animasi() });
+    const titik = map.project(latlng, zoom).add([0, tertutup / 2]);
+    map.setView(map.unproject(titik, zoom), zoom, { animate: animasi() });
+  }
 
   // ---------- Util ----------
   function formatJarak(km) {
@@ -88,10 +108,12 @@
     return data;
   }
 
-  // ---------- Popup ----------
-  function isiPopup(p) {
+  // ---------- Isi detail (dipakai popup desktop & bottom sheet HP) ----------
+  function isiDetail(p, latlng, { headingId } = {}) {
     const wrap = buat("div");
-    wrap.append(buat("p", "popup-nama", p.nama), buat("p", "popup-jenis", p.jenis));
+    const nama = buat(headingId ? "h2" : "p", "popup-nama", p.nama);
+    if (headingId) nama.id = headingId;
+    wrap.append(nama, buat("p", "popup-jenis", p.jenis));
     wrap.append(buat("p", "popup-baris", `${p.alamat}, ${p.kota}`));
     if (p.no_hp) {
       const baris = buat("p", "popup-baris");
@@ -101,32 +123,160 @@
       wrap.append(baris);
     }
     if (p.jarak_km != null) wrap.append(buat("p", "popup-baris", `Jarak garis lurus ${formatJarak(p.jarak_km)}`));
-    return wrap;
-  }
-
-  function tambahArah(wrap, lat, lng) {
     const arah = buat("a", "popup-arah", "Petunjuk arah");
-    arah.href = `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
+    arah.href = `https://www.google.com/maps/dir/?api=1&destination=${latlng.lat},${latlng.lng}`;
     arah.target = "_blank";
     arah.rel = "noopener";
     wrap.append(arah);
+    return wrap;
   }
+
+  // ---------- Bottom sheet (HP) ----------
+  function batasSheet() {
+    const tinggi = el.panel.getBoundingClientRect().height;
+    // "peek" menampilkan pegangan + judul + toggle Toko/Pemasok (atau judul detail).
+    const acuan = el.detail.hidden ? el.segmented : el.detailIsi.querySelector(".popup-jenis") || el.detailBack;
+    const peek = Math.min(
+      tinggi,
+      acuan.getBoundingClientRect().bottom - el.panel.getBoundingClientRect().top + el.sheetBody.scrollTop + 14
+    );
+    return { tinggi, peek, half: Math.max(peek, Math.round(window.innerHeight * 0.5)), full: tinggi };
+  }
+
+  function tinggiSheetTerlihat() {
+    if (!mobile.matches) return 0;
+    const b = batasSheet();
+    return b[state.sheet];
+  }
+
+  function terapkanSheet(terlihat) {
+    const { tinggi } = batasSheet();
+    el.panel.style.setProperty("--sheet-y", `${Math.round(tinggi - terlihat)}px`);
+    document.documentElement.style.setProperty("--sheet-offset", `${Math.round(terlihat)}px`);
+  }
+
+  const LABEL_SHEET = { peek: "Perbesar panel", half: "Perbesar panel ke layar penuh", full: "Perkecil panel" };
+
+  function setSheet(posisi) {
+    state.sheet = posisi;
+    if (!mobile.matches) return;
+    if (posisi === "peek") el.sheetBody.scrollTop = 0;
+    terapkanSheet(batasSheet()[posisi]);
+    el.handle.setAttribute("aria-expanded", String(posisi !== "peek"));
+    el.handle.setAttribute("aria-label", LABEL_SHEET[posisi]);
+  }
+
+  const URUTAN_SHEET = ["peek", "half", "full"];
+
+  // Tap / Enter / Space pada pegangan: peek -> half -> full -> peek (bukan hanya drag).
+  let abaikanKlik = false;
+  el.handle.addEventListener("click", () => {
+    if (abaikanKlik) { abaikanKlik = false; return; }
+    const i = URUTAN_SHEET.indexOf(state.sheet);
+    setSheet(URUTAN_SHEET[(i + 1) % URUTAN_SHEET.length]);
+  });
+
+  // Drag pegangan
+  el.handle.addEventListener("pointerdown", (e) => {
+    if (!mobile.matches || e.button !== 0) return;
+    const b = batasSheet();
+    const mulaiY = e.clientY;
+    const mulaiTerlihat = b[state.sheet];
+    let terakhirY = e.clientY, terakhirT = e.timeStamp, kecepatan = 0, terlihat = mulaiTerlihat, digeser = false;
+
+    el.handle.setPointerCapture(e.pointerId);
+    document.documentElement.classList.add("is-dragging-sheet");
+
+    const gerak = (ev) => {
+      const dy = ev.clientY - mulaiY;
+      if (Math.abs(dy) > 4) digeser = true;
+      terlihat = Math.min(b.full, Math.max(b.peek, mulaiTerlihat - dy));
+      const dt = ev.timeStamp - terakhirT;
+      if (dt > 0) kecepatan = (ev.clientY - terakhirY) / dt; // px/ms, positif = ke bawah
+      terakhirY = ev.clientY;
+      terakhirT = ev.timeStamp;
+      terapkanSheet(terlihat);
+    };
+
+    const selesai = () => {
+      el.handle.removeEventListener("pointermove", gerak);
+      el.handle.removeEventListener("pointerup", selesai);
+      el.handle.removeEventListener("pointercancel", selesai);
+      document.documentElement.classList.remove("is-dragging-sheet");
+      if (!digeser) return; // tap biasa: biarkan event click yang menangani
+      abaikanKlik = true;
+      setTimeout(() => { abaikanKlik = false; }, 0);
+
+      let tujuan;
+      if (Math.abs(kecepatan) > 0.5) {
+        // Gerakan cepat: lompat ke posisi berikutnya sesuai arah
+        const urut = URUTAN_SHEET.filter((k) => (kecepatan > 0 ? b[k] < terlihat : b[k] > terlihat));
+        tujuan = kecepatan > 0 ? urut[urut.length - 1] || "peek" : urut[0] || "full";
+      } else {
+        tujuan = URUTAN_SHEET.reduce((a, k) => (Math.abs(b[k] - terlihat) < Math.abs(b[a] - terlihat) ? k : a));
+      }
+      setSheet(tujuan);
+    };
+
+    el.handle.addEventListener("pointermove", gerak);
+    el.handle.addEventListener("pointerup", selesai);
+    el.handle.addEventListener("pointercancel", selesai);
+  });
+
+  function tampilkanDetail(id) {
+    const data = state.lokasi.get(id);
+    if (!data) return;
+    el.detailIsi.replaceChildren(isiDetail(data.p, data.latlng, { headingId: "detail-judul" }));
+    el.detail.setAttribute("aria-labelledby", "detail-judul");
+    el.viewDaftar.hidden = true;
+    el.detail.hidden = false;
+    el.sheetBody.scrollTop = 0;
+    setSheet(state.sheet === "full" ? "full" : "half");
+    el.detailBack.focus({ preventScroll: true });
+  }
+
+  function tutupDetail({ fokus = true } = {}) {
+    if (el.detail.hidden) return;
+    el.detail.hidden = true;
+    el.viewDaftar.hidden = false;
+    if (mobile.matches) setSheet("half");
+    if (fokus && state.aktifId != null) {
+      el.hasil.querySelector(`.hasil-item[data-id="${state.aktifId}"]`)?.focus({ preventScroll: true });
+    }
+  }
+
+  el.detailBack.addEventListener("click", () => tutupDetail());
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && mobile.matches && !el.detail.hidden) tutupDetail();
+  });
+
+  // Pindah antara HP dan desktop: rapikan state sheet & ukuran peta.
+  mobile.addEventListener("change", (e) => {
+    if (e.matches) {
+      setSheet(state.sheet);
+    } else {
+      tutupDetail({ fokus: false });
+      el.panel.style.removeProperty("--sheet-y");
+      document.documentElement.style.removeProperty("--sheet-offset");
+    }
+    map.invalidateSize();
+  });
+  window.addEventListener("resize", () => { if (mobile.matches) setSheet(state.sheet); });
 
   // ---------- Render ----------
   function gambarMarker(geojson, jarakPerId) {
     lapisanLokasi.clearLayers();
-    state.markers.clear();
+    map.closePopup();
+    state.lokasi.clear();
     state.aktifId = null;
     for (const f of geojson.features) {
       const [lng, lat] = f.geometry.coordinates;
       const p = { ...f.properties, jarak_km: jarakPerId.get(f.properties.id) };
-      const popup = isiPopup(p);
-      tambahArah(popup, lat, lng);
-      const m = L.marker([lat, lng], { icon: IKON[state.tipe], title: p.nama, alt: p.nama })
-        .bindPopup(popup)
-        .on("click", () => tandaiAktif(p.id, { dariMarker: true }));
-      m.addTo(lapisanLokasi);
-      state.markers.set(p.id, m);
+      const latlng = L.latLng(lat, lng);
+      const marker = L.marker(latlng, { icon: IKON[state.tipe], title: p.nama, alt: p.nama })
+        .on("click", () => pilih(p.id, { dariMarker: true }));
+      marker.addTo(lapisanLokasi);
+      state.lokasi.set(p.id, { p, latlng, marker });
     }
   }
 
@@ -141,46 +291,64 @@
       const btn = buat("button", "hasil-item");
       btn.type = "button";
       btn.dataset.id = p.id;
-      btn.append(buat("span", `swatch swatch-${state.tipe}`));
-      btn.firstChild.setAttribute("aria-hidden", "true");
+      const swatch = buat("span", `swatch swatch-${state.tipe}`);
+      swatch.setAttribute("aria-hidden", "true");
+      btn.append(swatch);
       btn.append(buat("span", "hasil-nama", state.asal ? `${i + 1}. ${p.nama}` : p.nama));
       btn.append(buat("span", "hasil-jarak", p.jarak_km != null ? formatJarak(p.jarak_km) : ""));
       btn.append(buat("span", "hasil-meta", `${p.jenis} · ${p.kota}`));
-      btn.addEventListener("click", () => tandaiAktif(p.id, { buka: true }));
+      btn.addEventListener("click", () => pilih(p.id));
       const li = buat("li");
       li.append(btn);
       el.hasil.append(li);
     });
   }
 
-  function tandaiAktif(id, { buka = false, dariMarker = false } = {}) {
-    if (state.aktifId != null && state.markers.has(state.aktifId)) {
-      state.markers.get(state.aktifId).setIcon(IKON[state.tipe]);
-    }
+  function tandaiAktif(id) {
+    const lama = state.lokasi.get(state.aktifId);
+    if (lama) lama.marker.setIcon(IKON[state.tipe]);
     state.aktifId = id;
-    const marker = state.markers.get(id);
-    if (marker) marker.setIcon(IKON_AKTIF[state.tipe]);
+    const baru = state.lokasi.get(id);
+    if (baru) baru.marker.setIcon(IKON_AKTIF[state.tipe]);
+    el.hasil.querySelectorAll(".hasil-item").forEach((b) =>
+      b.setAttribute("aria-current", Number(b.dataset.id) === id ? "true" : "false")
+    );
+  }
 
-    el.hasil.querySelectorAll(".hasil-item").forEach((b) => {
-      const aktif = Number(b.dataset.id) === id;
-      b.setAttribute("aria-current", aktif ? "true" : "false");
-      if (aktif && dariMarker && window.matchMedia("(min-width: 861px)").matches) {
-        b.scrollIntoView({ block: "nearest", behavior: reducedMotion.matches ? "auto" : "smooth" });
-      }
-    });
+  // Pilih lokasi dari daftar atau marker.
+  function pilih(id, { dariMarker = false } = {}) {
+    const data = state.lokasi.get(id);
+    if (!data) return;
+    tandaiAktif(id);
 
-    if (buka && marker) {
-      geser(marker.getLatLng(), Math.max(map.getZoom(), 13));
-      marker.openPopup();
+    if (mobile.matches) {
+      tampilkanDetail(id);
+      geser(data.latlng, Math.max(map.getZoom(), 13));
+      return;
     }
+
+    // Desktop: popup Leaflet seperti sebelumnya
+    if (dariMarker) {
+      el.hasil.querySelector(`.hasil-item[data-id="${id}"]`)
+        ?.scrollIntoView({ block: "nearest", behavior: animasi() ? "smooth" : "auto" });
+    } else {
+      geser(data.latlng, Math.max(map.getZoom(), 13));
+    }
+    L.popup({ offset: [0, -10] }).setLatLng(data.latlng).setContent(isiDetail(data.p, data.latlng)).openOn(map);
   }
 
   function pasBatas(features) {
     const titik = features.map((f) => [f.geometry.coordinates[1], f.geometry.coordinates[0]]);
     if (state.asal) titik.push([state.asal.lat, state.asal.lng]);
     if (!titik.length) return;
-    if (titik.length === 1) return geser(titik[0], 13);
-    map.fitBounds(titik, { padding: [48, 48], maxZoom: 13, animate: !reducedMotion.matches });
+    if (titik.length === 1) return geser(L.latLng(titik[0]), 13);
+    const bawah = tinggiSheetTerlihat();
+    map.fitBounds(titik, {
+      paddingTopLeft: [48, 48],
+      paddingBottomRight: [48, 48 + bawah],
+      maxZoom: 13,
+      animate: animasi(),
+    });
   }
 
   // ---------- Alur utama ----------
@@ -203,6 +371,7 @@
       }
       if (reqId !== state.requestId) return; // ada permintaan yang lebih baru
 
+      tutupDetail({ fokus: false });
       gambarMarker(state.cache[tipe], jarakPerId);
       renderDaftar(daftar);
       pasBatas(state.asal ? daftar.slice(0, 3) : daftar);
@@ -271,5 +440,6 @@
     if (kota) setAsal(kota.lat, kota.lng, kota.nama);
   });
 
+  setSheet(state.sheet);
   muat();
 })();

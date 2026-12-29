@@ -29,7 +29,15 @@
 </header>
 
 <main id="konten" class="peta-layout">
-  <aside class="panel" aria-labelledby="panel-judul">
+  <aside class="panel" id="panel" aria-labelledby="panel-judul">
+    {# Pegangan bottom sheet: hanya tampil di HP. Bisa di-drag, di-tap, atau Enter untuk ganti tinggi. #}
+    <button type="button" class="sheet-handle" id="sheet-handle" aria-controls="panel" aria-expanded="true"
+            aria-label="Ubah tinggi panel">
+      <span class="grabber" aria-hidden="true"></span>
+    </button>
+
+    <div class="sheet-body" id="sheet-body">
+    <div class="view-daftar" id="view-daftar">
     <div class="panel-head">
       <h1 id="panel-judul">Cari lokasi terdekat</h1>
 
@@ -63,6 +71,17 @@
     </div>
 
     <ol class="hasil" id="hasil" aria-label="Daftar lokasi"></ol>
+    </div>
+
+    {# Detail lokasi (HP). Di desktop detail tetap memakai popup Leaflet. #}
+    <section class="detail" id="detail" aria-label="Detail lokasi" hidden>
+      <button type="button" class="detail-back" id="detail-back">
+        <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+        Kembali ke daftar
+      </button>
+      <div class="detail-isi" id="detail-isi"></div>
+    </section>
+    </div>
   </aside>
 
   <div class="peta-wrap">
