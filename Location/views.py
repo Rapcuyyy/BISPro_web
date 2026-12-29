@@ -130,7 +130,7 @@ def error(pesan, status=400):
 
 
 # Urutan tab di halaman peta: (tipe, label tab, label layer di kontrol peta).
-# Tab awal = tipe pertama yang punya data aktif.
+# Tab berfungsi sebagai saringan; saat halaman dibuka belum ada tab yang dipilih.
 PILIHAN_TIPE = [
     ("toko", "Toko BISPro", "Toko BISPro"),
     ("pemasok", "Pemasok bahan", "Pemasok hulu"),
