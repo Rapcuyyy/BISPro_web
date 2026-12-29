@@ -245,9 +245,9 @@ class HalamanPetaTest(TestCase):
         semua = ["toko", "pemasok", "konsumen", "pilot", "qc"]
         self.assertEqual([t["tipe"] for t in r.context["tipe_tersedia"]], semua)
         for tipe in semua:
-            self.assertContains(r, f'data-tipe="{tipe}"', count=1)
-        self.assertContains(r, 'data-tipe="toko" aria-pressed="true"')
-        self.assertContains(r, 'aria-pressed="true"', count=1)
+            self.assertContains(r, f'data-tipe="{tipe}" aria-pressed="false"', count=1)
+        # Saat dibuka belum ada tab yang dipilih: semua titik tampil
+        self.assertNotContains(r, 'aria-pressed="true"')
         self.assertNotContains(r, 'id="kosong-semua"')
         # Label tab baru: pemasok mencakup maggot, jadi bukan "Pemasok sawit" lagi
         self.assertContains(r, "Pemasok bahan")
@@ -277,7 +277,8 @@ class HalamanPetaTest(TestCase):
         r = self.ambil()
         self.assertEqual([t["tipe"] for t in r.context["config_peta"]["tipe"]], ["pemasok", "konsumen", "pilot", "qc"])
         self.assertNotContains(r, 'data-tipe="toko"')
-        self.assertContains(r, 'data-tipe="pemasok" aria-pressed="true"')
+        self.assertContains(r, 'data-tipe="pemasok" aria-pressed="false"')
+        self.assertNotContains(r, 'aria-pressed="true"')
 
     def test_tipe_tanpa_data_aktif_disembunyikan(self):
         buat(Toko, "Toko Nonaktif", -6.6, 106.8, aktif=False)  # nonaktif tidak dihitung
@@ -287,9 +288,10 @@ class HalamanPetaTest(TestCase):
         self.assertEqual([t["tipe"] for t in r.context["tipe_tersedia"]], ["konsumen", "pilot"])
         self.assertNotContains(r, 'data-tipe="toko"')
         self.assertNotContains(r, 'data-tipe="pemasok"')
-        # tab awal = tipe pertama yang punya data
-        self.assertContains(r, 'data-tipe="konsumen" aria-pressed="true"')
+        # belum ada tab yang dipilih saat halaman dibuka
+        self.assertContains(r, 'data-tipe="konsumen" aria-pressed="false"')
         self.assertContains(r, 'data-tipe="pilot" aria-pressed="false"')
+        self.assertNotContains(r, 'aria-pressed="true"')
         # legenda di JS dibangun dari data-config, jadi tipe kosong juga tidak masuk legenda
         self.assertEqual([t["tipe"] for t in r.context["config_peta"]["tipe"]], ["konsumen", "pilot"])
 
