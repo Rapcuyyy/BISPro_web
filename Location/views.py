@@ -4,14 +4,17 @@ Endpoint data untuk peta Leaflet.
 Semua view mengembalikan GeoJSON (FeatureCollection), jadi di frontend cukup:
     fetch(url).then(r => r.json()).then(data => L.geoJSON(data).addTo(map));
 
-Tipe lokasi: toko, pemasok, konsumen, pilot.
+Tipe lokasi: toko, pemasok, konsumen, pilot, qc.
 
 Catatan: GeoJSON menyimpan koordinat sebagai [longitude, latitude].
+Field catatan bersifat internal dan tidak pernah dikirim.
 
 Privasi konsumen (peta ini publik, titik peternak bisa jadi rumah orang):
-- Semua konsumen: alamat dan no_hp dikirim sebagai string kosong.
-- Konsumen jenis peternak: nama diganti "Peternak mitra", koordinat dibulatkan ke
-  2 desimal (sekitar 1 km), dan jarak dihitung dari koordinat yang sudah dibulatkan.
+- Semua konsumen: no_hp dikirim sebagai string kosong.
+- Konsumen tampil_publik=True (usaha): nama, alamat, dan koordinat dikirim apa adanya.
+- Konsumen tampil_publik=False: alamat dikirim kosong. Kalau jenisnya peternak, nama diganti
+  "Peternak mitra", koordinat dibulatkan ke 2 desimal (sekitar 1 km), presisi diganti
+  keterangan perkiraan, dan jarak dihitung dari koordinat yang sudah dibulatkan.
   Koordinat asli tidak pernah keluar dari server. Nama asli hanya terlihat di admin.
 """
 import math
@@ -20,7 +23,7 @@ from django.http import JsonResponse
 from django.shortcuts import render
 from django.views.decorators.http import require_GET
 
-from .models import Konsumen, PemasokSawit, PilotPlant, Toko
+from .models import Konsumen, MitraQC, PemasokSawit, PilotPlant, Toko
 
 # Titik awal kalau pengguna tidak mau berbagi lokasi (koordinat pusat kota).
 KOTA_PILIHAN = [
@@ -38,6 +41,7 @@ MODEL_PER_TIPE = {
     "pemasok": PemasokSawit,
     "konsumen": Konsumen,
     "pilot": PilotPlant,
+    "qc": MitraQC,
 }
 
 RADIUS_BUMI_KM = 6371.0088
@@ -46,7 +50,11 @@ LIMIT_MAKS = 500
 
 NAMA_PETERNAK_PUBLIK = "Peternak mitra"
 JENIS_PILOT = "Pilot plant"
+JENIS_QC = "Mitra QC & lab"
+# Tipe tanpa field jenis: API mengisi jenis dengan label tetap.
+JENIS_TETAP = {"pilot": JENIS_PILOT, "qc": JENIS_QC}
 DESIMAL_KOORDINAT_PETERNAK = 2  # sekitar 1 km
+PRESISI_DISAMARKAN = "Perkiraan, sekitar 1 km"
 
 
 def haversine_km(lat1, lng1, lat2, lng2):
@@ -58,12 +66,18 @@ def haversine_km(lat1, lng1, lat2, lng2):
     return 2 * RADIUS_BUMI_KM * math.asin(math.sqrt(a))
 
 
+def is_konsumen_privat(obj, tipe):
+    """Konsumen yang belum ditandai tampil_publik: aturan privasi berlaku."""
+    return tipe == "konsumen" and not obj.tampil_publik
+
+
 def is_peternak(obj, tipe):
-    return tipe == "konsumen" and obj.jenis == Konsumen.Jenis.PETERNAK
+    """Peternak yang disamarkan (nama, koordinat, presisi). Peternak tampil_publik tidak termasuk."""
+    return is_konsumen_privat(obj, tipe) and obj.jenis == Konsumen.Jenis.PETERNAK
 
 
 def koordinat_publik(obj, tipe):
-    """(lat, lng) yang boleh dikirim ke peta. Untuk peternak: dibulatkan, bukan koordinat asli."""
+    """(lat, lng) yang boleh dikirim ke peta. Untuk peternak yang disamarkan: dibulatkan, bukan koordinat asli."""
     if is_peternak(obj, tipe):
         return (
             round(obj.latitude, DESIMAL_KOORDINAT_PETERNAK),
@@ -73,16 +87,23 @@ def koordinat_publik(obj, tipe):
 
 
 def ke_feature(obj, tipe, jarak_km=None):
-    """Satu lokasi sebagai GeoJSON Feature. Semua aturan privasi konsumen diterapkan di sini."""
+    """
+    Satu lokasi sebagai GeoJSON Feature. Semua aturan privasi konsumen diterapkan di sini.
+    Field dipilih satu per satu (bukan semua field model), jadi catatan tidak ikut terkirim.
+    """
     lat, lng = koordinat_publik(obj, tipe)
+    disamarkan = is_peternak(obj, tipe)
     properties = {
         "id": obj.pk,
         "tipe": tipe,
-        "nama": NAMA_PETERNAK_PUBLIK if is_peternak(obj, tipe) else obj.nama,
-        "jenis": JENIS_PILOT if tipe == "pilot" else obj.get_jenis_display(),
-        "alamat": "" if tipe == "konsumen" else obj.alamat,
+        "kode": obj.kode or "",
+        "nama": NAMA_PETERNAK_PUBLIK if disamarkan else obj.nama,
+        "jenis": JENIS_TETAP[tipe] if tipe in JENIS_TETAP else obj.get_jenis_display(),
+        "alamat": "" if is_konsumen_privat(obj, tipe) else obj.alamat,
         "kota": obj.kota,
         "no_hp": "" if tipe == "konsumen" else obj.no_hp,
+        "status_kemitraan": obj.status_kemitraan,
+        "presisi": PRESISI_DISAMARKAN if disamarkan else obj.presisi,
     }
     if jarak_km is not None:
         properties["jarak_km"] = round(jarak_km, 2)
@@ -165,15 +186,21 @@ def daftar_pilot(request):
 
 
 @require_GET
+def daftar_qc(request):
+    """GET /location/api/qc/ : semua mitra QC & lab aktif."""
+    return daftar_aktif("qc")
+
+
+@require_GET
 def terdekat(request):
     """
     GET /location/api/terdekat/?lat=-6.59&lng=106.80&tipe=toko&limit=5
 
     Mengurutkan lokasi aktif dari yang paling dekat ke titik (lat, lng).
-    - tipe : "toko" (default), "pemasok", "konsumen", atau "pilot"
+    - tipe : "toko" (default), "pemasok", "konsumen", "pilot", atau "qc"
     - limit: jumlah hasil, 1 sampai 500 (default 5)
     Jarak dihitung garis lurus (haversine), bukan jarak lewat jalan.
-    Untuk peternak, jarak dihitung dari koordinat yang sudah dibulatkan.
+    Untuk peternak yang disamarkan, jarak dihitung dari koordinat yang sudah dibulatkan.
     """
     try:
         lat = float(request.GET["lat"])
