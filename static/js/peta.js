@@ -1,23 +1,46 @@
-// Halaman peta BISPro: daftar toko/pemasok + peta Leaflet.
+// Halaman peta BISPro: daftar lokasi + peta Leaflet dengan beberapa layer.
 // Data diambil dari endpoint di Location/views.py (format GeoJSON).
-// Desktop: panel kiri + popup Leaflet. HP (<= 860px): peta fixed + bottom sheet berisi daftar/detail.
+// Setiap tipe punya layer sendiri dan bisa tampil bersamaan. Tab di panel hanya menentukan daftar
+// dan pencarian terdekat. Desktop: panel kiri + popup Leaflet. HP (<= 860px): peta fixed + bottom sheet.
 (function () {
   "use strict";
 
   const API = window.BISPRO_API;
   const KOTA = JSON.parse(document.getElementById("data-kota").textContent);
-  // Dari view peta(): tipe yang punya data aktif (urut toko, pemasok, konsumen, pilot) dan label jenis peternak.
+  // Dari view peta(): tipe yang punya data aktif (urut tab) dan nilai presisi peternak yang disamarkan.
   const CONFIG = JSON.parse(document.getElementById("data-config").textContent);
   const TIPE = CONFIG.tipe;
+  const INFO_TIPE = new Map(TIPE.map((t) => [t.tipe, t]));
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const mobile = window.matchMedia("(max-width: 860px)");
 
-  const LABEL = { toko: "toko", pemasok: "pemasok sawit", konsumen: "konsumen", pilot: "pilot plant" };
+  const LABEL = {
+    toko: "toko", pemasok: "pemasok bahan", konsumen: "konsumen", pilot: "pilot plant", qc: "mitra QC & lab",
+  };
+  // Urutan layer di kontrol peta dan legenda (berbeda dari urutan tab).
+  const URUTAN_LAYER = ["toko", "pilot", "pemasok", "konsumen", "qc"];
   const LIMIT_DAFTAR = 500; // sama dengan LIMIT_MAKS di views.py, supaya daftar tidak terpotong
 
-  // Bintang untuk pilot plant (dipakai di marker, swatch daftar, dan legenda).
-  const SVG_BINTANG =
-    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6 6.6.8-4.9 4.5 1.3 6.5L12 17l-5.9 3.3 1.3-6.5-4.9-4.5 6.6-.8z"/></svg>';
+  // ID hanya unik di dalam satu tipe, jadi kunci marker = tipe + id.
+  const kunci = (tipe, id) => `${tipe}:${id}`;
+
+  // Status yang berarti belum bermitra: ditandai jelas di popup.
+  const POLA_BELUM_MITRA = /^(calon|prospek)\b/i;
+  const POLA_PERLU_KONFIRMASI = /perlu konfirmasi/i;
+  // Presisi tingkat area (bukan titik tempat): titiknya perkiraan.
+  const POLA_PRESISI_PERKIRAAN = /perkiraan|kecamatan|kabupaten|kota|desa|kelurahan/i;
+
+  // Bentuk SVG: pilot plant = bintang, mitra QC = segitiga (dipakai di marker, swatch, dan legenda).
+  const SVG = {
+    pilot: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6 6.6.8-4.9 4.5 1.3 6.5L12 17l-5.9 3.3 1.3-6.5-4.9-4.5 6.6-.8z"/></svg>',
+    qc: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l9.5 16.5h-19z"/></svg>',
+  };
+
+  // Warna radius dari token style.css: makin dekat pilot plant makin pekat (hijau tua, hijau, emas).
+  // Cincin terluar paling luas, jadi diberi warna paling terang supaya basemap tetap terbaca.
+  const token = (nama) => getComputedStyle(document.documentElement).getPropertyValue(nama).trim();
+  const WARNA_RADIUS = { 10: "--color-primary-dark", 25: "--color-primary", 50: "--color-gold" };
+  const WARNA_RADIUS_CADANGAN = ["--color-gold", "--color-primary", "--color-primary-dark", "--color-accent"];
 
   const el = {
     panel: document.getElementById("panel"),
@@ -40,9 +63,9 @@
   const state = {
     tipe: TIPE.length ? TIPE[0].tipe : null, // tab awal: tipe pertama yang punya data
     asal: null,          // { lat, lng, label }
-    cache: {},           // tipe -> GeoJSON semua lokasi
-    lokasi: new Map(),   // id -> { p, latlng, marker }
-    aktifId: null,
+    janji: {},           // tipe -> Promise GeoJSON (sekali muat, marker digambar sekali)
+    lokasi: new Map(),   // kunci "tipe:id" -> { tipe, p, latlng, marker }
+    aktif: null,         // kunci lokasi yang sedang dipilih
     requestId: 0,
     sheet: "half",       // peek | half | full (HP saja)
   };
@@ -61,50 +84,91 @@
   );
 
   const map = L.map("peta", { layers: [osm], zoomControl: true }).setView([-6.55, 106.75], 9);
-  L.control.layers({ Peta: osm, Satelit: satelit }, null, { position: "topright" }).addTo(map);
+  const kontrolLayer = L.control.layers({ Peta: osm, Satelit: satelit }, null, { position: "topright" }).addTo(map);
+
+  // Pane khusus radius: di bawah pane marker (600) dan overlay biasa (400), tidak menangkap klik.
+  map.createPane("radius");
+  map.getPane("radius").style.zIndex = 350;
+  map.getPane("radius").style.pointerEvents = "none";
 
   // Swatch kecil yang bentuknya sama dengan marker tiap tipe.
   function buatSwatch(tipe) {
     const span = document.createElement("span");
     span.className = `swatch swatch-${tipe}`;
     span.setAttribute("aria-hidden", "true");
-    if (tipe === "pilot") span.innerHTML = SVG_BINTANG; // SVG statis
+    if (SVG[tipe]) span.innerHTML = SVG[tipe]; // SVG statis
     return span;
   }
 
-  // Legenda hanya untuk tipe yang punya data, ditambah penanda lokasi pengguna.
+  function swatchRadius(warna) {
+    const span = buatSwatch("radius");
+    span.style.setProperty("--warna", warna);
+    return span;
+  }
+
+  // Nama layer di kontrol Leaflet berupa HTML; teks label di-escape lewat outerHTML.
+  function namaLayer(swatch, label) {
+    const span = document.createElement("span");
+    span.className = "layer-nama";
+    span.append(swatch, label);
+    return span.outerHTML;
+  }
+
+  // Satu layerGroup per tipe yang punya data. Semua menyala di awal.
+  const lapisan = {};
+  for (const tipe of URUTAN_LAYER) {
+    const info = INFO_TIPE.get(tipe);
+    if (!info) continue; // tipe tanpa data aktif (misalnya toko) tidak dibuatkan layer
+    lapisan[tipe] = L.layerGroup().addTo(map);
+    kontrolLayer.addOverlay(lapisan[tipe], namaLayer(buatSwatch(tipe), info.label_layer));
+  }
+
+  // Legenda: tipe yang punya data, lokasi pengguna, lalu cincin radius (setelah file radius termuat).
+  // Dibungkus <details> supaya bisa dilipat; di HP awalnya terlipat agar tidak menutupi peta.
+  let legendaIsi = null;
   const legenda = L.control({ position: "bottomleft" });
   legenda.onAdd = () => {
     const div = L.DomUtil.create("div", "legenda");
-    const baris = [...TIPE.map((t) => [t.tipe, t.label]), ["asal", "Lokasi kamu"]];
-    for (const [tipe, label] of baris) {
-      const item = document.createElement("div");
-      item.append(buatSwatch(tipe), label);
-      div.append(item);
+    const details = document.createElement("details");
+    details.open = !mobile.matches;
+    legendaIsi = buat("div", "legenda-isi");
+    const baris = [
+      ...URUTAN_LAYER.filter((t) => INFO_TIPE.has(t)).map((t) => [buatSwatch(t), INFO_TIPE.get(t).label_layer]),
+      [buatSwatch("asal"), "Lokasi kamu"],
+    ];
+    for (const [swatch, label] of baris) {
+      const item = buat("div", "legenda-baris");
+      item.append(swatch, label);
+      legendaIsi.append(item);
     }
+    details.append(buat("summary", null, "Legenda"), legendaIsi);
+    div.append(details);
+    L.DomEvent.disableClickPropagation(div);
+    L.DomEvent.disableScrollPropagation(div);
     return div;
   };
   if (TIPE.length) legenda.addTo(map); // tanpa data sama sekali, legenda tidak perlu
 
-  const lapisanLokasi = L.layerGroup().addTo(map);
   let markerAsal = null;
 
   const ikon = (kelas, ukuran) =>
     L.divIcon({ className: `marker ${kelas}`, html: "<span></span>", iconSize: [ukuran, ukuran] });
-  const ikonBintang = (kelas) =>
-    L.divIcon({ className: `marker ${kelas}`, html: SVG_BINTANG, iconSize: [26, 26] });
+  const ikonSvg = (tipe, kelas, ukuran) =>
+    L.divIcon({ className: `marker ${kelas}`, html: SVG[tipe], iconSize: [ukuran, ukuran] });
   const IKON = {
     toko: ikon("marker-toko", 22),
     pemasok: ikon("marker-pemasok", 24),
     konsumen: ikon("marker-konsumen", 20),
-    pilot: ikonBintang("marker-pilot"),
+    pilot: ikonSvg("pilot", "marker-pilot", 26),
+    qc: ikonSvg("qc", "marker-qc", 24),
     asal: ikon("marker-asal", 20),
   };
   const IKON_AKTIF = {
     toko: ikon("marker-toko is-aktif", 22),
     pemasok: ikon("marker-pemasok is-aktif", 24),
     konsumen: ikon("marker-konsumen is-aktif", 20),
-    pilot: ikonBintang("marker-pilot is-aktif"),
+    pilot: ikonSvg("pilot", "marker-pilot is-aktif", 26),
+    qc: ikonSvg("qc", "marker-qc is-aktif", 24),
   };
 
   const animasi = () => !reducedMotion.matches;
@@ -143,17 +207,37 @@
   }
 
   // ---------- Isi detail (dipakai popup desktop & bottom sheet HP) ----------
+  function barisStatus(status) {
+    const belum = POLA_BELUM_MITRA.test(status);
+    const perlu = POLA_PERLU_KONFIRMASI.test(status);
+    const baris = buat("p", `popup-status${belum || perlu ? " is-belum" : ""}`);
+    baris.append(buat("span", "popup-status-label", "Status"), buat("strong", null, status));
+    if (belum) baris.append(buat("span", "popup-status-ket", "belum bermitra"));
+    return baris;
+  }
+
   function isiDetail(p, latlng, { headingId } = {}) {
     const wrap = buat("div");
     const nama = buat(headingId ? "h2" : "p", "popup-nama", p.nama);
     if (headingId) nama.id = headingId;
     wrap.append(nama, buat("p", "popup-jenis", p.jenis));
+    if (p.status_kemitraan) wrap.append(barisStatus(p.status_kemitraan));
     // Alamat bisa kosong (konsumen), jadi gabungkan hanya bagian yang terisi.
-    const tempat = [p.alamat, p.kota].filter(Boolean).join(", ");
+    // Alamat lengkap biasanya sudah memuat kota ("Kota Depok", "Kabupaten Bogor"), jadi kota tidak diulang.
+    const namaKota = (p.kota || "").replace(/^Kab\.\s*/, "").toLowerCase();
+    const kotaSudahAda = namaKota && (p.alamat || "").toLowerCase().includes(namaKota);
+    const tempat = kotaSudahAda ? p.alamat : [p.alamat, p.kota].filter(Boolean).join(", ");
     if (tempat) wrap.append(buat("p", "popup-baris", tempat));
-    // Peternak: server sudah membulatkan koordinatnya, jadi titiknya hanya perkiraan.
-    const perkiraan = p.tipe === "konsumen" && p.jenis === CONFIG.jenis_peternak;
-    if (perkiraan) wrap.append(buat("p", "popup-baris popup-perkiraan", "Lokasi perkiraan (sekitar 1 km)"));
+
+    // Peternak yang disamarkan: server sudah membulatkan koordinatnya.
+    const disamarkan = p.presisi && p.presisi === CONFIG.presisi_disamarkan;
+    if (disamarkan) {
+      wrap.append(buat("p", "popup-baris popup-perkiraan", "Lokasi perkiraan (sekitar 1 km)"));
+    } else if (p.presisi) {
+      const perkiraan = POLA_PRESISI_PERKIRAAN.test(p.presisi);
+      wrap.append(buat("p", `popup-baris${perkiraan ? " popup-perkiraan" : ""}`,
+        perkiraan ? `Titik perkiraan: ${p.presisi}` : `Presisi titik: ${p.presisi}`));
+    }
     if (p.no_hp) {
       const baris = buat("p", "popup-baris");
       const tel = buat("a", null, p.no_hp);
@@ -162,7 +246,7 @@
       wrap.append(baris);
     }
     if (p.jarak_km != null) wrap.append(buat("p", "popup-baris", `Jarak garis lurus ${formatJarak(p.jarak_km)}`));
-    if (perkiraan) return wrap; // tidak ada petunjuk arah ke lokasi perkiraan
+    if (disamarkan) return wrap; // tidak ada petunjuk arah ke lokasi yang disamarkan
     const arah = buat("a", "popup-arah", "Petunjuk arah");
     arah.href = `https://www.google.com/maps/dir/?api=1&destination=${latlng.lat},${latlng.lng}`;
     arah.target = "_blank";
@@ -265,8 +349,8 @@
     el.handle.addEventListener("pointercancel", selesai);
   });
 
-  function tampilkanDetail(id) {
-    const data = state.lokasi.get(id);
+  function tampilkanDetail(k) {
+    const data = state.lokasi.get(k);
     if (!data) return;
     el.detailIsi.replaceChildren(isiDetail(data.p, data.latlng, { headingId: "detail-judul" }));
     el.detail.setAttribute("aria-labelledby", "detail-judul");
@@ -282,8 +366,8 @@
     el.detail.hidden = true;
     el.viewDaftar.hidden = false;
     if (mobile.matches) setSheet("half");
-    if (fokus && state.aktifId != null) {
-      el.hasil.querySelector(`.hasil-item[data-id="${state.aktifId}"]`)?.focus({ preventScroll: true });
+    if (fokus && state.aktif != null) {
+      itemDaftar(state.aktif)?.focus({ preventScroll: true });
     }
   }
 
@@ -306,73 +390,98 @@
   window.addEventListener("resize", () => { if (mobile.matches) setSheet(state.sheet); });
 
   // ---------- Render ----------
-  function gambarMarker(geojson, jarakPerId) {
-    lapisanLokasi.clearLayers();
-    map.closePopup();
-    state.lokasi.clear();
-    state.aktifId = null;
+  const itemDaftar = (k) => [...el.hasil.querySelectorAll(".hasil-item")].find((b) => b.dataset.kunci === k);
+
+  function gambarMarker(tipe, geojson) {
     for (const f of geojson.features) {
       const [lng, lat] = f.geometry.coordinates;
-      const p = { ...f.properties, jarak_km: jarakPerId.get(f.properties.id) };
+      const p = { ...f.properties };
+      const k = kunci(tipe, p.id);
       const latlng = L.latLng(lat, lng);
-      const marker = L.marker(latlng, { icon: IKON[state.tipe], title: p.nama, alt: p.nama })
-        .on("click", () => pilih(p.id, { dariMarker: true }));
-      marker.addTo(lapisanLokasi);
-      state.lokasi.set(p.id, { p, latlng, marker });
+      const marker = L.marker(latlng, { icon: IKON[tipe], title: p.nama, alt: p.nama })
+        .on("click", () => pilih(k, { dariMarker: true }));
+      marker.addTo(lapisan[tipe]);
+      state.lokasi.set(k, { tipe, p, latlng, marker });
     }
   }
 
-  function renderDaftar(features) {
+  // Data satu tipe dimuat sekali saja; marker digambar saat data pertama kali datang.
+  function ambilTipe(tipe) {
+    if (!state.janji[tipe]) {
+      state.janji[tipe] = ambilJSON(API[tipe])
+        .then((data) => { gambarMarker(tipe, data); return data; })
+        .catch((err) => { delete state.janji[tipe]; throw err; });
+    }
+    return state.janji[tipe];
+  }
+
+  function renderDaftar(tipe, features) {
     el.hasil.replaceChildren();
     if (!features.length) {
-      el.hasil.append(buat("li", "hasil-kosong", `Belum ada ${LABEL[state.tipe]} yang terdaftar.`));
+      el.hasil.append(buat("li", "hasil-kosong", `Belum ada ${LABEL[tipe]} yang terdaftar.`));
       return;
     }
     features.forEach((f, i) => {
       const p = f.properties;
+      const k = kunci(tipe, p.id);
       const btn = buat("button", "hasil-item");
       btn.type = "button";
-      btn.dataset.id = p.id;
-      btn.append(buatSwatch(state.tipe));
+      btn.dataset.kunci = k;
+      btn.append(buatSwatch(tipe));
       btn.append(buat("span", "hasil-nama", state.asal ? `${i + 1}. ${p.nama}` : p.nama));
       btn.append(buat("span", "hasil-jarak", p.jarak_km != null ? formatJarak(p.jarak_km) : ""));
       btn.append(buat("span", "hasil-meta", `${p.jenis} · ${p.kota}`));
-      btn.addEventListener("click", () => pilih(p.id));
+      btn.addEventListener("click", () => pilih(k));
       const li = buat("li");
       li.append(btn);
       el.hasil.append(li);
     });
   }
 
-  function tandaiAktif(id) {
-    const lama = state.lokasi.get(state.aktifId);
-    if (lama) lama.marker.setIcon(IKON[state.tipe]);
-    state.aktifId = id;
-    const baru = state.lokasi.get(id);
-    if (baru) baru.marker.setIcon(IKON_AKTIF[state.tipe]);
+  function tandaiAktif(k) {
+    const lama = state.lokasi.get(state.aktif);
+    if (lama) lama.marker.setIcon(IKON[lama.tipe]).setZIndexOffset(0);
+    state.aktif = k;
+    const baru = state.lokasi.get(k);
+    if (baru) baru.marker.setIcon(IKON_AKTIF[baru.tipe]).setZIndexOffset(500); // marker aktif di depan
     el.hasil.querySelectorAll(".hasil-item").forEach((b) =>
-      b.setAttribute("aria-current", Number(b.dataset.id) === id ? "true" : "false")
+      b.setAttribute("aria-current", b.dataset.kunci === k ? "true" : "false")
     );
   }
 
+  // Layer dimatikan lewat kontrol: tutup popup/detail lokasi yang ada di layer itu.
+  map.on("overlayremove", (e) => {
+    const aktif = state.lokasi.get(state.aktif);
+    if (!aktif || lapisan[aktif.tipe] !== e.layer) return;
+    map.closePopup();
+    tutupDetail({ fokus: false });
+    tandaiAktif(null);
+  });
+
+  function nyalakanLayer(tipe) {
+    if (lapisan[tipe] && !map.hasLayer(lapisan[tipe])) map.addLayer(lapisan[tipe]); // kontrol layer ikut tercentang
+  }
+
   // Pilih lokasi dari daftar atau marker.
-  function pilih(id, { dariMarker = false } = {}) {
-    const data = state.lokasi.get(id);
+  function pilih(k, { dariMarker = false } = {}) {
+    const data = state.lokasi.get(k);
     if (!data) return;
-    tandaiAktif(id);
+    nyalakanLayer(data.tipe);
+    tandaiAktif(k);
 
     if (mobile.matches) {
-      tampilkanDetail(id);
+      tampilkanDetail(k);
       geser(data.latlng, Math.max(map.getZoom(), 13));
       return;
     }
 
     // Desktop: popup Leaflet seperti sebelumnya
     const bukaPopup = () =>
-      L.popup({ offset: [0, -10] }).setLatLng(data.latlng).setContent(isiDetail(data.p, data.latlng)).openOn(map);
+      // autoPanPadding: jaga popup tidak tertutup tombol zoom (kiri atas) dan kontrol layer (kanan atas)
+      L.popup({ offset: [0, -10], autoPanPadding: [60, 60] })
+        .setLatLng(data.latlng).setContent(isiDetail(data.p, data.latlng)).openOn(map);
     if (dariMarker) {
-      el.hasil.querySelector(`.hasil-item[data-id="${id}"]`)
-        ?.scrollIntoView({ block: "nearest", behavior: animasi() ? "smooth" : "auto" });
+      itemDaftar(k)?.scrollIntoView({ block: "nearest", behavior: animasi() ? "smooth" : "auto" });
       bukaPopup();
     } else {
       // Buka popup setelah peta selesai bergeser, supaya auto-pan Leaflet menghitung dari posisi akhir
@@ -383,9 +492,8 @@
     }
   }
 
-  function pasBatas(features) {
-    const titik = features.map((f) => [f.geometry.coordinates[1], f.geometry.coordinates[0]]);
-    if (state.asal) titik.push([state.asal.lat, state.asal.lng]);
+  // Zoom ke titik-titik ([lat, lng]); poligon radius sengaja tidak dihitung.
+  function pasBatas(titik, { animate = animasi() } = {}) {
     if (!titik.length) return;
     if (titik.length === 1) return geser(L.latLng(titik[0]), 13);
     const bawah = tinggiSheetTerlihat();
@@ -393,34 +501,109 @@
       paddingTopLeft: [48, 48],
       paddingBottomRight: [48, 48 + bawah],
       maxZoom: 13,
-      animate: animasi(),
+      animate,
+    });
+  }
+
+  const titikDari = (features) => features.map((f) => [f.geometry.coordinates[1], f.geometry.coordinates[0]]);
+
+  // ---------- Radius pilot plant ----------
+  const ringLuar = (geometry) => (geometry.type === "Polygon" ? [geometry.coordinates] : geometry.coordinates).map((pol) => pol[0]);
+
+  function kotakBatas(ring) {
+    const lng = ring.map((c) => c[0]), lat = ring.map((c) => c[1]);
+    return [Math.min(...lng), Math.min(...lat), Math.max(...lng), Math.max(...lat)];
+  }
+
+  // Lubangi poligon dengan batas luar poligon yang lebih kecil, supaya cincin tidak bertumpuk
+  // (tiga lingkaran penuh bertumpuk membuat bagian tengah jauh lebih pekat dari 0.25).
+  function lubangi(geometry, dalam) {
+    const poligon = (geometry.type === "Polygon" ? [geometry.coordinates] : geometry.coordinates).map((pol) => [...pol]);
+    for (const lubang of dalam.flatMap(ringLuar)) {
+      const [x1, y1, x2, y2] = kotakBatas(lubang);
+      for (const pol of poligon) {
+        const [a1, b1, a2, b2] = kotakBatas(pol[0]);
+        if (x1 >= a1 && y1 >= b1 && x2 <= a2 && y2 <= b2) pol.push(lubang);
+      }
+    }
+    return { type: "MultiPolygon", coordinates: poligon };
+  }
+
+  async function muatRadius() {
+    let data;
+    try {
+      data = await ambilJSON(API.radius);
+    } catch (err) {
+      // File radius opsional: peta dan marker tetap jalan tanpa layer ini.
+      console.warn("Radius pilot plant tidak dimuat:", err.message);
+      return;
+    }
+    const fitur = (data.features || [])
+      .filter((f) => f.geometry && /Polygon$/.test(f.geometry.type) && Number.isFinite(f.properties?.radius_km))
+      .sort((a, b) => b.properties.radius_km - a.properties.radius_km); // besar ke kecil: 50, 25, 10
+    if (!fitur.length) return;
+
+    const radiusUnik = [...new Set(fitur.map((f) => f.properties.radius_km))]; // urut besar ke kecil
+    const warna = new Map(radiusUnik.map((r, i) =>
+      [r, token(WARNA_RADIUS[r] || WARNA_RADIUS_CADANGAN[i % WARNA_RADIUS_CADANGAN.length])]));
+
+    const lapisanRadius = L.layerGroup();
+    for (const f of fitur) {
+      const r = f.properties.radius_km;
+      const lebihKecil = radiusUnik[radiusUnik.indexOf(r) + 1];
+      const dalam = fitur.filter((g) => g.properties.radius_km === lebihKecil).map((g) => g.geometry);
+      L.geoJSON({ type: "Feature", properties: {}, geometry: lubangi(f.geometry, dalam) }, {
+        pane: "radius",
+        interactive: false,
+        style: { color: warna.get(r), weight: 1, opacity: 0.7, fillColor: warna.get(r), fillOpacity: 0.25 },
+      }).addTo(lapisanRadius);
+    }
+    lapisanRadius.addTo(map);
+    kontrolLayer.addOverlay(lapisanRadius, namaLayer(swatchRadius(warna.get(radiusUnik.at(-1))), "Radius pilot plant"));
+
+    // Legenda dari dalam ke luar: 0–10, 10–25, 25–50 km
+    if (!legendaIsi) return;
+    [...radiusUnik].reverse().forEach((r, i, urut) => {
+      const item = buat("div", "legenda-baris");
+      item.append(swatchRadius(warna.get(r)), `${(urut[i - 1] ?? 0).toLocaleString("id-ID")}–${r.toLocaleString("id-ID")} km dari pilot plant`);
+      legendaIsi.append(item);
     });
   }
 
   // ---------- Alur utama ----------
-  async function muat() {
+  // Daftar dan pencarian terdekat untuk tab yang dipilih. Marker semua tipe tetap di layer masing-masing.
+  async function muat({ pas = true } = {}) {
     const reqId = ++state.requestId;
     const tipe = state.tipe;
     el.hasil.setAttribute("aria-busy", "true");
     setStatus(state.asal ? `Mengurutkan ${LABEL[tipe]} dari ${state.asal.label}…` : `Memuat ${LABEL[tipe]}…`);
 
     try {
-      if (!state.cache[tipe]) state.cache[tipe] = await ambilJSON(API[tipe]);
-      let daftar = state.cache[tipe].features;
-      const jarakPerId = new Map();
+      const semua = await ambilTipe(tipe);
+      let daftar = semua.features;
+      const jarakPerKunci = new Map();
 
       if (state.asal) {
         const q = new URLSearchParams({ lat: state.asal.lat, lng: state.asal.lng, tipe, limit: LIMIT_DAFTAR });
         const terdekat = await ambilJSON(`${API.terdekat}?${q}`);
         daftar = terdekat.features;
-        daftar.forEach((f) => jarakPerId.set(f.properties.id, f.properties.jarak_km));
+        daftar.forEach((f) => jarakPerKunci.set(kunci(tipe, f.properties.id), f.properties.jarak_km));
       }
       if (reqId !== state.requestId) return; // ada permintaan yang lebih baru
 
       tutupDetail({ fokus: false });
-      gambarMarker(state.cache[tipe], jarakPerId);
-      renderDaftar(daftar);
-      pasBatas(state.asal ? daftar.slice(0, 3) : daftar);
+      map.closePopup();
+      tandaiAktif(null);
+      for (const [k, jarak] of jarakPerKunci) {
+        const data = state.lokasi.get(k);
+        if (data) data.p.jarak_km = jarak;
+      }
+      renderDaftar(tipe, daftar);
+      if (pas) {
+        const titik = titikDari(state.asal ? daftar.slice(0, 3) : daftar);
+        if (state.asal) titik.push([state.asal.lat, state.asal.lng]);
+        pasBatas(titik);
+      }
 
       const n = daftar.length;
       if (!n) setStatus("");
@@ -434,8 +617,18 @@
     }
   }
 
+  // Muat semua layer sekaligus, lalu zoom awal mencakup semua titik (tanpa poligon radius).
+  async function zoomAwal() {
+    const reqAwal = state.requestId;
+    const hasil = await Promise.allSettled(TIPE.map((t) => ambilTipe(t.tipe)));
+    if (state.requestId !== reqAwal) return; // pengguna sudah pindah tab atau memilih lokasi
+    pasBatas(hasil.flatMap((h) => (h.status === "fulfilled" ? titikDari(h.value.features) : [])), { animate: false });
+  }
+
   function setAsal(lat, lng, label) {
     state.asal = { lat, lng, label };
+    // Jarak lama (dari titik asal sebelumnya) tidak berlaku lagi
+    for (const data of state.lokasi.values()) delete data.p.jarak_km;
     if (markerAsal) markerAsal.remove();
     markerAsal = L.marker([lat, lng], { icon: IKON.asal, title: label, alt: label, zIndexOffset: 1000, keyboard: false })
       .bindTooltip(label)
@@ -443,9 +636,10 @@
     muat();
   }
 
-  // Toggle Toko / Pemasok
+  // Tab: menentukan daftar & pencarian terdekat, dan menyalakan layer-nya tanpa mematikan layer lain.
   el.segments.forEach((btn) =>
     btn.addEventListener("click", () => {
+      nyalakanLayer(btn.dataset.tipe);
       if (btn.dataset.tipe === state.tipe) return;
       state.tipe = btn.dataset.tipe;
       el.segments.forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
@@ -488,7 +682,9 @@
 
   setSheet(state.sheet);
   if (state.tipe) {
-    muat();
+    muat({ pas: false }); // daftar tab awal
+    zoomAwal();           // semua layer + zoom awal
+    muatRadius();
   } else {
     // Belum ada data aktif sama sekali: pesan sudah tampil dari template, matikan kontrol pencarian.
     el.panel.classList.add("is-kosong");
