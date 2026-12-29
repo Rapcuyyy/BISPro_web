@@ -190,5 +190,100 @@
       "dibuat": "2026-12-29T00:00:00+07:00",
       "diubah": "2026-12-29T00:00:00+07:00"
     }
+  },
+  {
+    "model": "Location.pilotplant",
+    "pk": 1,
+    "fields": {
+      "nama": "Contoh Pilot Plant BISPro Citayam",
+      "alamat": "Alamat contoh (data dummy)",
+      "kota": "Kab. Bogor",
+      "no_hp": "",
+      "latitude": -6.448,
+      "longitude": 106.802,
+      "aktif": true,
+      "dibuat": "2026-12-29T00:00:00+07:00",
+      "diubah": "2026-12-29T00:00:00+07:00"
+    }
+  },
+  {
+    "model": "Location.konsumen",
+    "pk": 1,
+    "fields": {
+      "nama": "Contoh Feedmill Cikarang",
+      "jenis": "feedmill",
+      "alamat": "Alamat contoh (data dummy)",
+      "kota": "Kab. Bekasi",
+      "no_hp": "",
+      "latitude": -6.31,
+      "longitude": 107.14,
+      "aktif": true,
+      "dibuat": "2026-12-29T00:00:00+07:00",
+      "diubah": "2026-12-29T00:00:00+07:00"
+    }
+  },
+  {
+    "model": "Location.konsumen",
+    "pk": 2,
+    "fields": {
+      "nama": "Contoh Peternak Ciawi",
+      "jenis": "peternak",
+      "alamat": "Alamat contoh (data dummy)",
+      "kota": "Kab. Bogor",
+      "no_hp": "",
+      "latitude": -6.66,
+      "longitude": 106.85,
+      "aktif": true,
+      "dibuat": "2026-12-29T00:00:00+07:00",
+      "diubah": "2026-12-29T00:00:00+07:00"
+    }
+  },
+  {
+    "model": "Location.konsumen",
+    "pk": 3,
+    "fields": {
+      "nama": "Contoh Koperasi Peternak Sawangan",
+      "jenis": "koperasi",
+      "alamat": "Alamat contoh (data dummy)",
+      "kota": "Depok",
+      "no_hp": "",
+      "latitude": -6.4,
+      "longitude": 106.76,
+      "aktif": true,
+      "dibuat": "2026-12-29T00:00:00+07:00",
+      "diubah": "2026-12-29T00:00:00+07:00"
+    }
+  },
+  {
+    "model": "Location.konsumen",
+    "pk": 4,
+    "fields": {
+      "nama": "Contoh KTT Tigaraksa",
+      "jenis": "ktt",
+      "alamat": "Alamat contoh (data dummy)",
+      "kota": "Kab. Tangerang",
+      "no_hp": "",
+      "latitude": -6.26,
+      "longitude": 106.48,
+      "aktif": true,
+      "dibuat": "2026-12-29T00:00:00+07:00",
+      "diubah": "2026-12-29T00:00:00+07:00"
+    }
+  },
+  {
+    "model": "Location.konsumen",
+    "pk": 5,
+    "fields": {
+      "nama": "Contoh Program CSR Jakarta Timur",
+      "jenis": "csr",
+      "alamat": "Alamat contoh (data dummy)",
+      "kota": "Jakarta",
+      "no_hp": "",
+      "latitude": -6.225,
+      "longitude": 106.9,
+      "aktif": true,
+      "dibuat": "2026-12-29T00:00:00+07:00",
+      "diubah": "2026-12-29T00:00:00+07:00"
+    }
   }
 ]

@@ -53,3 +53,28 @@ class PemasokSawit(Lokasi):
     class Meta(Lokasi.Meta):
         verbose_name = "pemasok sawit"
         verbose_name_plural = "pemasok sawit"
+
+
+class PilotPlant(Lokasi):
+    """Fasilitas produksi BISPro."""
+
+    class Meta(Lokasi.Meta):
+        verbose_name = "pilot plant"
+        verbose_name_plural = "pilot plant"
+
+
+class Konsumen(Lokasi):
+    """Pembeli atau calon pembeli BISPro."""
+
+    class Jenis(models.TextChoices):
+        FEEDMILL = "feedmill", "Pabrik pakan (feedmill)"
+        PETERNAK = "peternak", "Peternak mandiri"
+        KOPERASI = "koperasi", "Koperasi peternak"
+        KTT = "ktt", "Kelompok Tani Ternak (KTT)"
+        CSR = "csr", "Program CSR/ESG"
+
+    jenis = models.CharField(max_length=10, choices=Jenis.choices, default=Jenis.PETERNAK)
+
+    class Meta(Lokasi.Meta):
+        verbose_name = "konsumen"
+        verbose_name_plural = "konsumen"
