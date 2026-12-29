@@ -1,0 +1,289 @@
+[
+  {
+    "model": "Location.toko",
+    "pk": 1,
+    "fields": {
+      "nama": "Contoh Toko Pakan Bogor Tengah",
+      "jenis": "toko",
+      "alamat": "Alamat contoh (data dummy)",
+      "kota": "Bogor",
+      "no_hp": "",
+      "latitude": -6.595,
+      "longitude": 106.797,
+      "aktif": true,
+      "dibuat": "2026-12-29T00:00:00+07:00",
+      "diubah": "2026-12-29T00:00:00+07:00"
+    }
+  },
+  {
+    "model": "Location.toko",
+    "pk": 2,
+    "fields": {
+      "nama": "Contoh Agen Cibinong",
+      "jenis": "agen",
+      "alamat": "Alamat contoh (data dummy)",
+      "kota": "Kab. Bogor",
+      "no_hp": "",
+      "latitude": -6.4817,
+      "longitude": 106.854,
+      "aktif": true,
+      "dibuat": "2026-12-29T00:00:00+07:00",
+      "diubah": "2026-12-29T00:00:00+07:00"
+    }
+  },
+  {
+    "model": "Location.toko",
+    "pk": 3,
+    "fields": {
+      "nama": "Contoh Koperasi Ternak Leuwiliang",
+      "jenis": "koperasi",
+      "alamat": "Alamat contoh (data dummy)",
+      "kota": "Kab. Bogor",
+      "no_hp": "",
+      "latitude": -6.574,
+      "longitude": 106.633,
+      "aktif": true,
+      "dibuat": "2026-12-29T00:00:00+07:00",
+      "diubah": "2026-12-29T00:00:00+07:00"
+    }
+  },
+  {
+    "model": "Location.toko",
+    "pk": 4,
+    "fields": {
+      "nama": "Contoh Toko Pakan Depok",
+      "jenis": "toko",
+      "alamat": "Alamat contoh (data dummy)",
+      "kota": "Depok",
+      "no_hp": "",
+      "latitude": -6.373,
+      "longitude": 106.832,
+      "aktif": true,
+      "dibuat": "2026-12-29T00:00:00+07:00",
+      "diubah": "2026-12-29T00:00:00+07:00"
+    }
+  },
+  {
+    "model": "Location.toko",
+    "pk": 5,
+    "fields": {
+      "nama": "Contoh Agen Jakarta Selatan",
+      "jenis": "agen",
+      "alamat": "Alamat contoh (data dummy)",
+      "kota": "Jakarta",
+      "no_hp": "",
+      "latitude": -6.2615,
+      "longitude": 106.8106,
+      "aktif": true,
+      "dibuat": "2026-12-29T00:00:00+07:00",
+      "diubah": "2026-12-29T00:00:00+07:00"
+    }
+  },
+  {
+    "model": "Location.toko",
+    "pk": 6,
+    "fields": {
+      "nama": "Contoh Toko Pakan Bekasi",
+      "jenis": "toko",
+      "alamat": "Alamat contoh (data dummy)",
+      "kota": "Bekasi",
+      "no_hp": "",
+      "latitude": -6.2349,
+      "longitude": 106.9896,
+      "aktif": true,
+      "dibuat": "2026-12-29T00:00:00+07:00",
+      "diubah": "2026-12-29T00:00:00+07:00"
+    }
+  },
+  {
+    "model": "Location.toko",
+    "pk": 7,
+    "fields": {
+      "nama": "Contoh KTT Tangerang",
+      "jenis": "koperasi",
+      "alamat": "Alamat contoh (data dummy)",
+      "kota": "Tangerang",
+      "no_hp": "",
+      "latitude": -6.1702,
+      "longitude": 106.6403,
+      "aktif": true,
+      "dibuat": "2026-12-29T00:00:00+07:00",
+      "diubah": "2026-12-29T00:00:00+07:00"
+    }
+  },
+  {
+    "model": "Location.pemasoksawit",
+    "pk": 1,
+    "fields": {
+      "nama": "Contoh Pengolah Sawit Sukabumi",
+      "jenis": "pengolah",
+      "alamat": "Alamat contoh (data dummy)",
+      "kota": "Sukabumi",
+      "no_hp": "",
+      "latitude": -6.918,
+      "longitude": 106.927,
+      "aktif": true,
+      "dibuat": "2026-12-29T00:00:00+07:00",
+      "diubah": "2026-12-29T00:00:00+07:00"
+    }
+  },
+  {
+    "model": "Location.pemasoksawit",
+    "pk": 2,
+    "fields": {
+      "nama": "Contoh Pengolah Sawit Cibadak",
+      "jenis": "pengolah",
+      "alamat": "Alamat contoh (data dummy)",
+      "kota": "Kab. Sukabumi",
+      "no_hp": "",
+      "latitude": -6.889,
+      "longitude": 106.779,
+      "aktif": true,
+      "dibuat": "2026-12-29T00:00:00+07:00",
+      "diubah": "2026-12-29T00:00:00+07:00"
+    }
+  },
+  {
+    "model": "Location.pemasoksawit",
+    "pk": 3,
+    "fields": {
+      "nama": "Contoh PKS Jasinga",
+      "jenis": "pks",
+      "alamat": "Alamat contoh (data dummy)",
+      "kota": "Kab. Bogor",
+      "no_hp": "",
+      "latitude": -6.467,
+      "longitude": 106.45,
+      "aktif": true,
+      "dibuat": "2026-12-29T00:00:00+07:00",
+      "diubah": "2026-12-29T00:00:00+07:00"
+    }
+  },
+  {
+    "model": "Location.pemasoksawit",
+    "pk": 4,
+    "fields": {
+      "nama": "Contoh PKS Lebak",
+      "jenis": "pks",
+      "alamat": "Alamat contoh (data dummy)",
+      "kota": "Lebak",
+      "no_hp": "",
+      "latitude": -6.359,
+      "longitude": 106.249,
+      "aktif": true,
+      "dibuat": "2026-12-29T00:00:00+07:00",
+      "diubah": "2026-12-29T00:00:00+07:00"
+    }
+  },
+  {
+    "model": "Location.pemasoksawit",
+    "pk": 5,
+    "fields": {
+      "nama": "Contoh Pengolah Sawit Serang",
+      "jenis": "pengolah",
+      "alamat": "Alamat contoh (data dummy)",
+      "kota": "Serang",
+      "no_hp": "",
+      "latitude": -6.12,
+      "longitude": 106.15,
+      "aktif": true,
+      "dibuat": "2026-12-29T00:00:00+07:00",
+      "diubah": "2026-12-29T00:00:00+07:00"
+    }
+  },
+  {
+    "model": "Location.pilotplant",
+    "pk": 1,
+    "fields": {
+      "nama": "Contoh Pilot Plant BISPro Citayam",
+      "alamat": "Alamat contoh (data dummy)",
+      "kota": "Kab. Bogor",
+      "no_hp": "",
+      "latitude": -6.448,
+      "longitude": 106.802,
+      "aktif": true,
+      "dibuat": "2026-12-29T00:00:00+07:00",
+      "diubah": "2026-12-29T00:00:00+07:00"
+    }
+  },
+  {
+    "model": "Location.konsumen",
+    "pk": 1,
+    "fields": {
+      "nama": "Contoh Feedmill Cikarang",
+      "jenis": "feedmill",
+      "alamat": "Alamat contoh (data dummy)",
+      "kota": "Kab. Bekasi",
+      "no_hp": "",
+      "latitude": -6.31,
+      "longitude": 107.14,
+      "aktif": true,
+      "dibuat": "2026-12-29T00:00:00+07:00",
+      "diubah": "2026-12-29T00:00:00+07:00"
+    }
+  },
+  {
+    "model": "Location.konsumen",
+    "pk": 2,
+    "fields": {
+      "nama": "Contoh Peternak Ciawi",
+      "jenis": "peternak",
+      "alamat": "Alamat contoh (data dummy)",
+      "kota": "Kab. Bogor",
+      "no_hp": "",
+      "latitude": -6.66,
+      "longitude": 106.85,
+      "aktif": true,
+      "dibuat": "2026-12-29T00:00:00+07:00",
+      "diubah": "2026-12-29T00:00:00+07:00"
+    }
+  },
+  {
+    "model": "Location.konsumen",
+    "pk": 3,
+    "fields": {
+      "nama": "Contoh Koperasi Peternak Sawangan",
+      "jenis": "koperasi",
+      "alamat": "Alamat contoh (data dummy)",
+      "kota": "Depok",
+      "no_hp": "",
+      "latitude": -6.4,
+      "longitude": 106.76,
+      "aktif": true,
+      "dibuat": "2026-12-29T00:00:00+07:00",
+      "diubah": "2026-12-29T00:00:00+07:00"
+    }
+  },
+  {
+    "model": "Location.konsumen",
+    "pk": 4,
+    "fields": {
+      "nama": "Contoh KTT Tigaraksa",
+      "jenis": "ktt",
+      "alamat": "Alamat contoh (data dummy)",
+      "kota": "Kab. Tangerang",
+      "no_hp": "",
+      "latitude": -6.26,
+      "longitude": 106.48,
+      "aktif": true,
+      "dibuat": "2026-12-29T00:00:00+07:00",
+      "diubah": "2026-12-29T00:00:00+07:00"
+    }
+  },
+  {
+    "model": "Location.konsumen",
+    "pk": 5,
+    "fields": {
+      "nama": "Contoh Program CSR Jakarta Timur",
+      "jenis": "csr",
+      "alamat": "Alamat contoh (data dummy)",
+      "kota": "Jakarta",
+      "no_hp": "",
+      "latitude": -6.225,
+      "longitude": 106.9,
+      "aktif": true,
+      "dibuat": "2026-12-29T00:00:00+07:00",
+      "diubah": "2026-12-29T00:00:00+07:00"
+    }
+  }
+]

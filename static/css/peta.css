@@ -1,0 +1,230 @@
+/* Halaman peta (Location). Warna dan radius memakai token :root dari style.css. */
+
+:root { --header-h: 68px; --panel-w: 380px; }
+
+.container-wide { width: calc(100% - 2.5rem); margin-inline: auto; }
+.btn-icon {
+  width: 20px; height: 20px; margin-right: .4rem; flex: none;
+  fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+}
+.btn-block { width: 100%; }
+.btn[disabled] { opacity: .65; cursor: progress; }
+.is-kosong .btn[disabled], .is-kosong select:disabled { cursor: not-allowed; }
+
+/* Layout: panel kiri + peta kanan */
+.peta-layout {
+  display: grid;
+  grid-template-columns: var(--panel-w) 1fr;
+  height: calc(100dvh - var(--header-h));
+}
+.panel {
+  display: flex; flex-direction: column; min-height: 0;
+  background: var(--color-card); border-right: 1px solid var(--color-border);
+}
+.sheet-body, .view-daftar { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.sheet-handle, .detail { display: none; }
+.panel-head { padding: 1.25rem 1.25rem 1rem; border-bottom: 1px solid var(--color-muted); }
+.panel-head h1 { font-size: 1.35rem; margin-bottom: 1rem; }
+
+/* Tab jenis lokasi: grid 2 kolom (pemasok, konsumen, pilot, QC, dan toko kalau ada) */
+.segmented {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; padding: 4px; margin-bottom: 1rem;
+  background: var(--color-muted); border-radius: 14px;
+}
+/* Jumlah pilihan ganjil: tombol terakhir selebar grid */
+.segment:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.segment {
+  display: inline-flex; align-items: center; justify-content: center; gap: .5rem;
+  min-height: 44px; min-width: 0; padding: .35rem .6rem;
+  font: inherit; font-weight: 700; font-size: .95rem; line-height: 1.2; text-align: center;
+  color: var(--color-muted-foreground);
+  background: transparent; border: 0; border-radius: 10px; cursor: pointer;
+  transition: background-color .2s var(--ease), color .2s var(--ease), box-shadow .2s var(--ease);
+}
+.segment:hover { color: var(--color-foreground); }
+.segment[aria-pressed="true"] { background: var(--color-card); color: var(--color-foreground); box-shadow: var(--shadow); }
+
+/* Bentuk penanda (bukan warna saja):
+   toko = lingkaran, pemasok = belah ketupat, konsumen = kotak, pilot plant = bintang, mitra QC = segitiga */
+.swatch { display: inline-block; width: 14px; height: 14px; flex: none; border: 2px solid #fff; box-shadow: 0 0 0 1px rgb(20 83 45 / 25%); }
+.swatch-toko { background: var(--color-primary); border-radius: 50%; }
+.swatch-pemasok { background: var(--color-gold); transform: rotate(45deg) scale(.85); border-radius: 2px; }
+.swatch-konsumen { background: var(--color-muted-foreground); border-radius: 2px; }
+.swatch-pilot, .swatch-qc { width: 18px; height: 18px; margin: -2px; border: 0; box-shadow: none; background: none; }
+.swatch-pilot svg, .marker-pilot svg, .swatch-qc svg, .marker-qc svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.swatch-pilot path, .marker-pilot path, .swatch-qc path, .marker-qc path {
+  stroke: #fff; stroke-width: 2.2; stroke-linejoin: round;
+  filter: drop-shadow(0 0 .6px rgb(20 83 45 / 60%));
+}
+.swatch-pilot path, .marker-pilot path { fill: var(--color-accent); }
+.swatch-qc path, .marker-qc path { fill: var(--color-primary-dark); }
+/* Cincin radius: warna diisi dari JS (--warna), transparansi sama dengan poligon di peta (0.25) */
+.swatch-radius {
+  border: 1px solid var(--warna); border-radius: 3px; box-shadow: none;
+  background: color-mix(in srgb, var(--warna) 25%, transparent);
+}
+.swatch-asal { background: var(--color-primary-dark); border-radius: 50%; box-shadow: 0 0 0 3px rgb(20 83 45 / 25%); }
+
+.field { margin-top: .9rem; }
+.field label { display: block; font-size: .875rem; font-weight: 600; color: var(--color-muted-foreground); margin-bottom: .35rem; }
+.field select {
+  width: 100%; min-height: 44px; padding: 0 2.5rem 0 .9rem;
+  font: inherit; font-size: 1rem; color: var(--color-foreground);
+  background: var(--color-card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2314532D' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right .75rem center / 18px;
+  border: 1px solid var(--color-border); border-radius: var(--radius-small);
+  appearance: none; cursor: pointer;
+}
+
+.status { min-height: 1.4em; margin: .75rem 0 0; font-size: .9rem; color: var(--color-muted-foreground); }
+.status.is-error { color: #B91C1C; }
+.kosong-semua {
+  margin: 0 0 1rem; padding: .9rem 1rem; font-size: .95rem; color: var(--color-foreground);
+  background: var(--color-background); border: 1px solid var(--color-border); border-radius: var(--radius-small);
+}
+
+/* Daftar hasil */
+.hasil { list-style: none; margin: 0; padding: .5rem; overflow-y: auto; flex: 1; }
+.hasil-item {
+  display: grid; grid-template-columns: auto 1fr auto; gap: .25rem .75rem; align-items: start;
+  width: 100%; padding: .85rem .9rem; text-align: left;
+  font: inherit; color: inherit; background: transparent;
+  border: 1px solid transparent; border-radius: var(--radius-small); cursor: pointer;
+  transition: background-color .15s var(--ease), border-color .15s var(--ease);
+}
+.hasil-item:hover { background: var(--color-background); }
+.hasil-item[aria-current="true"] { background: var(--color-background); border-color: var(--color-border); }
+.hasil-item .swatch { margin-top: .3rem; }
+.hasil-nama { font-weight: 700; line-height: 1.35; }
+.hasil-meta { grid-column: 2; font-size: .875rem; color: var(--color-muted-foreground); }
+.hasil-jarak { font-weight: 800; white-space: nowrap; color: var(--color-primary-dark); }
+.hasil-kosong { padding: 1.5rem 1rem; text-align: center; color: var(--color-muted-foreground); }
+
+/* Peta */
+.peta-wrap { position: relative; min-height: 0; }
+.peta { position: absolute; inset: 0; background: var(--color-muted); }
+
+/* Marker (L.divIcon) */
+.marker { background: none; border: 0; }
+.marker span { display: block; width: 100%; height: 100%; border: 3px solid #fff; box-shadow: 0 1px 4px rgb(0 0 0 / 35%); }
+.marker-toko span { background: var(--color-primary); border-radius: 50%; }
+.marker-pemasok span { background: var(--color-gold); border-radius: 3px; transform: rotate(45deg) scale(.82); }
+.marker-konsumen span { background: var(--color-muted-foreground); border-radius: 4px; }
+.swatch-pilot path, .swatch-qc path { stroke: var(--color-primary-dark); stroke-width: 1; filter: none; }
+.swatch-qc path { stroke: #fff; stroke-width: 1.2; }
+.marker-pilot path, .marker-qc path { stroke-width: 2.4; filter: drop-shadow(0 1px 2px rgb(0 0 0 / 45%)); }
+.marker-asal span { background: var(--color-primary-dark); border-radius: 50%; box-shadow: 0 0 0 6px rgb(20 83 45 / 22%); }
+.marker.is-aktif span { box-shadow: 0 0 0 4px var(--color-accent), 0 1px 4px rgb(0 0 0 / 35%); }
+/* Pilot plant dan mitra QC (SVG): saat aktif diperbesar dan diberi tepi kontras */
+.marker-pilot.is-aktif svg, .marker-qc.is-aktif svg { transform: scale(1.3); }
+.marker-pilot.is-aktif path { stroke: var(--color-primary-dark); stroke-width: 2.6; }
+.marker-qc.is-aktif path { stroke: var(--color-accent); stroke-width: 3; }
+
+/* Popup */
+.leaflet-container { font-family: var(--font); }
+.leaflet-popup-content-wrapper { border-radius: var(--radius-small); box-shadow: var(--shadow); }
+.leaflet-popup-content { margin: 14px 16px; font-size: .9rem; line-height: 1.5; color: var(--color-foreground); }
+.leaflet-popup-content .popup-nama { font-weight: 800; font-size: 1rem; margin: 0 0 .15rem; }
+.leaflet-popup-content .popup-jenis { margin: 0 0 .5rem; color: var(--color-accent); font-weight: 700; font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; }
+.leaflet-popup-content .popup-baris { margin: 0 0 .35rem; color: var(--color-muted-foreground); }
+.popup-arah {
+  display: inline-flex; align-items: center; min-height: 40px; margin-top: .35rem; padding: 0 1rem;
+  font-weight: 700; color: #fff !important; text-decoration: none;
+  background: var(--color-primary); border-radius: 999px;
+}
+.popup-arah:hover { background: var(--color-primary-dark); }
+
+/* Status kemitraan. Calon/Prospek/Perlu konfirmasi ditandai warna emas supaya tidak dikira sudah bermitra. */
+.popup-status {
+  display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: .1rem .4rem;
+  padding: .2rem .6rem; font-size: .8rem; line-height: 1.4;
+  color: var(--color-foreground); background: var(--color-background);
+  border: 1px solid var(--color-border); border-radius: 999px;
+}
+.popup-status.is-belum {
+  color: var(--color-accent-hover); background: color-mix(in srgb, var(--color-gold) 16%, #fff);
+  border-color: var(--color-gold);
+}
+.popup-status-label { font-weight: 600; opacity: .8; }
+.popup-status-ket::before { content: "· "; }
+.popup-perkiraan { color: var(--color-accent-hover) !important; font-weight: 600; }
+.leaflet-popup-content .popup-status, .detail .popup-status { margin: 0 0 .6rem; }
+
+/* Legenda */
+.legenda {
+  padding: .35rem .8rem; font-size: .85rem; line-height: 1.9; color: var(--color-foreground);
+  background: var(--color-card); border-radius: var(--radius-small); box-shadow: var(--shadow);
+}
+.legenda summary { min-height: 32px; display: flex; align-items: center; font-weight: 700; cursor: pointer; }
+.legenda summary::marker { content: none; }
+.legenda summary::after { content: "▾"; margin-left: .4rem; font-size: .8em; transition: transform .2s var(--ease); }
+.legenda details:not([open]) summary::after { transform: rotate(-90deg); }
+.legenda-isi { padding-bottom: .3rem; }
+.legenda-baris { display: flex; align-items: center; gap: .55rem; }
+.leaflet-control-layers { border-radius: var(--radius-small) !important; font-family: var(--font); }
+.leaflet-control-layers-expanded { padding: .5rem .75rem .5rem .6rem; font-size: .875rem; line-height: 1.5; }
+.leaflet-control-layers label { margin: .15rem 0; }
+.layer-nama { display: inline-flex; align-items: center; gap: .45rem; margin-left: .15rem; vertical-align: middle; }
+
+/* ---------- HP: peta fixed + bottom sheet ---------- */
+@media (max-width: 860px) {
+  .peta-layout { display: block; height: auto; }
+
+  /* Peta diam di tempat, memenuhi layar di bawah header */
+  .peta-wrap { position: fixed; inset: var(--header-h) 0 0 0; }
+
+  /* Kontrol bawah Leaflet (legenda, atribusi) ikut naik di atas sheet */
+  .leaflet-bottom { bottom: var(--sheet-offset, 0px); transition: bottom .3s var(--ease); }
+
+  .panel {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
+    height: calc(100dvh - var(--header-h) - 12px);
+    border-right: 0; border-radius: var(--radius) var(--radius) 0 0;
+    box-shadow: 0 -2px 4px rgb(20 83 45 / 6%), 0 -12px 32px rgb(20 83 45 / 14%);
+    transform: translateY(var(--sheet-y, 55%));
+    transition: transform .32s var(--ease);
+    will-change: transform;
+  }
+  html.is-dragging-sheet .panel,
+  html.is-dragging-sheet .leaflet-bottom { transition: none; }
+
+  .sheet-handle {
+    display: flex; align-items: center; justify-content: center; flex: none;
+    width: 100%; height: 32px; padding: 0;
+    background: transparent; border: 0; border-radius: var(--radius) var(--radius) 0 0;
+    cursor: grab; touch-action: none;
+  }
+  .sheet-handle:active { cursor: grabbing; }
+  .sheet-handle:focus-visible { outline-offset: -4px; }
+  .grabber { width: 44px; height: 5px; border-radius: 999px; background: #94A3B8; }
+
+  /* Area scroll hanya setinggi bagian sheet yang terlihat (dikurangi pegangan 32px),
+     supaya item terakhir tetap bisa di-scroll saat sheet di posisi half/peek. */
+  .sheet-body {
+    display: block; overflow-y: auto; overscroll-behavior: contain;
+    max-height: calc(var(--sheet-offset, 50dvh) - 32px);
+  }
+  .view-daftar { display: block; }
+  .view-daftar[hidden] { display: none; }
+  .panel-head { padding-top: .25rem; }
+  .panel-head h1 { font-size: 1.2rem; margin-bottom: .75rem; }
+  /* 360px: "Pemasok bahan" tetap satu baris */
+  .segment { gap: .4rem; padding: .35rem .4rem; font-size: .875rem; }
+  .legenda { line-height: 1.6; }
+  .legenda summary { min-height: 44px; }
+  .leaflet-control-layers label { margin: 0; padding: .45rem 0; }
+  .hasil { overflow: visible; padding-bottom: 1.5rem; }
+
+  /* Detail lokasi di dalam sheet */
+  .detail { display: block; padding: 0 1.25rem 1.5rem; }
+  .detail[hidden] { display: none; }
+  .detail-back {
+    display: inline-flex; align-items: center; min-height: 44px; margin: 0 0 .5rem -.5rem; padding: 0 .75rem 0 .5rem;
+    font: inherit; font-weight: 700; color: var(--color-primary-dark);
+    background: transparent; border: 0; border-radius: 999px; cursor: pointer;
+  }
+  .detail-back:hover { background: var(--color-muted); }
+  .detail .popup-nama { font-size: 1.3rem; font-weight: 800; line-height: 1.25; margin: 0 0 .25rem; }
+  .detail .popup-jenis { margin: 0 0 1rem; color: var(--color-accent); font-weight: 700; font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; }
+  .detail .popup-baris { margin: 0 0 .5rem; color: var(--color-muted-foreground); }
+  .detail .popup-arah { display: flex; justify-content: center; min-height: 48px; margin-top: 1rem; }
+}
