@@ -18,4 +18,4 @@ staticfiles/
 
 # Data lokasi asli (bisa berisi nomor HP dan alamat), jangan di-commit
 data_asli/
-Data/
+data_kelompok/
