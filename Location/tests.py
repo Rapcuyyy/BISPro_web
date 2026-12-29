@@ -240,19 +240,44 @@ class HalamanPetaTest(TestCase):
         buat(PemasokSawit, "Pemasok A", -6.9, 106.9)
         buat(Konsumen, "Konsumen A", -6.3, 107.1, jenis=Konsumen.Jenis.FEEDMILL)
         buat(PilotPlant, "Pilot A", -6.45, 106.8)
+        buat(MitraQC, "Lab A", -6.36, 106.82)
         r = self.ambil()
-        self.assertEqual([t["tipe"] for t in r.context["tipe_tersedia"]], ["toko", "pemasok", "konsumen", "pilot"])
-        for tipe in ("toko", "pemasok", "konsumen", "pilot"):
+        semua = ["toko", "pemasok", "konsumen", "pilot", "qc"]
+        self.assertEqual([t["tipe"] for t in r.context["tipe_tersedia"]], semua)
+        for tipe in semua:
             self.assertContains(r, f'data-tipe="{tipe}"', count=1)
         self.assertContains(r, 'data-tipe="toko" aria-pressed="true"')
         self.assertContains(r, 'aria-pressed="true"', count=1)
         self.assertNotContains(r, 'id="kosong-semua"')
-        # Endpoint baru tersedia untuk JS, dan judul mencakup empat tipe
-        self.assertContains(r, reverse("location:api_konsumen"))
-        self.assertContains(r, reverse("location:api_pilot"))
-        self.assertContains(r, "<title>Peta Toko, Pemasok, Konsumen & Pilot Plant · BISPro</title>")
+        # Label tab baru: pemasok mencakup maggot, jadi bukan "Pemasok sawit" lagi
+        self.assertContains(r, "Pemasok bahan")
+        self.assertContains(r, "QC &amp; lab")
+        self.assertNotContains(r, "Pemasok sawit")
+        # Endpoint dan file radius tersedia untuk JS
+        for nama_url in ("location:api_toko", "location:api_pemasok", "location:api_konsumen",
+                         "location:api_pilot", "location:api_qc", "location:api_terdekat"):
+            self.assertContains(r, reverse(nama_url))
+        self.assertContains(r, 'radius: "/static/data/buffer_radius.geojson"')
+        self.assertContains(r, "<title>Peta Pilot Plant, Pemasok, Konsumen & Mitra QC · BISPro</title>")
+        # Config untuk JS: label layer di kontrol peta dan penanda peternak yang disamarkan
         config = r.context["config_peta"]
-        self.assertEqual(config["jenis_peternak"], "Peternak mandiri")
+        self.assertEqual({t["tipe"]: t["label_layer"] for t in config["tipe"]}, {
+            "toko": "Toko BISPro", "pemasok": "Pemasok hulu", "konsumen": "Konsumen & agen",
+            "pilot": "Pilot plant", "qc": "Mitra QC & lab",
+        })
+        self.assertEqual(config["presisi_disamarkan"], PRESISI_DISAMARKAN)
+        self.assertContains(r, 'id="data-config"')
+
+    def test_tanpa_toko_tab_dan_layer_toko_tidak_ada(self):
+        # Kondisi data asli: belum ada toko
+        buat(PemasokSawit, "Pemasok A", -6.9, 106.9)
+        buat(Konsumen, "Konsumen A", -6.3, 107.1, jenis=Konsumen.Jenis.FEEDMILL)
+        buat(PilotPlant, "Pilot A", -6.45, 106.8)
+        buat(MitraQC, "Lab A", -6.36, 106.82)
+        r = self.ambil()
+        self.assertEqual([t["tipe"] for t in r.context["config_peta"]["tipe"]], ["pemasok", "konsumen", "pilot", "qc"])
+        self.assertNotContains(r, 'data-tipe="toko"')
+        self.assertContains(r, 'data-tipe="pemasok" aria-pressed="true"')
 
     def test_tipe_tanpa_data_aktif_disembunyikan(self):
         buat(Toko, "Toko Nonaktif", -6.6, 106.8, aktif=False)  # nonaktif tidak dihitung
