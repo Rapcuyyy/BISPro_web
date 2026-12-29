@@ -1,0 +1,175 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}BISPro: Protein Lokal, Performa Maksimal{% endblock %}
+
+{% block body %}
+<header class="site-header">
+  <div class="container nav">
+    <a class="brand" href="/" aria-label="BISPro, ke beranda">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+        <ellipse cx="16" cy="19" rx="9" ry="10" fill="currentColor"/>
+        <path d="M16 9c0-4 3-6 7-6-1 4-3 6-7 6Z" fill="#CA8A04"/>
+        <path d="M16 9c0-3-2-5-5-5 0 3 2 5 5 5Z" fill="#CA8A04"/>
+      </svg>
+      BISPro
+    </a>
+    <nav class="site-nav" aria-label="Navigasi utama">
+      <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="menu-utama">
+        <svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path class="line-top" d="M4 7h16"/><path class="line-mid" d="M4 12h16"/><path class="line-bot" d="M4 17h16"/>
+        </svg>
+        <span class="visually-hidden">Menu</span>
+      </button>
+      <ul class="nav-links" id="menu-utama">
+        <li><a href="#masalah">Masalah</a></li>
+        <li><a href="#cara-kerja">Cara kerja</a></li>
+        <li><a href="#produk">Produk</a></li>
+        <li><a href="#dampak">Dampak</a></li>
+      </ul>
+    </nav>
+    <a class="btn btn-small btn-accent" href="#kerja-sama">Kerja sama</a>
+  </div>
+</header>
+
+<main id="konten">
+  <section class="hero">
+    <div class="container hero-grid">
+      <div class="hero-copy">
+        <p class="eyebrow">Pakan prebiotik dari bungkil inti sawit</p>
+        <h1>Protein lokal, performa maksimal</h1>
+        <p class="lead">
+          BISPro mengolah bungkil inti sawit menjadi pakan konsentrat berprotein tinggi
+          untuk sapi, kambing, ayam, dan bebek. Pakan ini dirancang untuk menggantikan
+          <span class="nowrap">30–50%</span> porsi bungkil kedelai impor dalam ransum.
+        </p>
+        <div class="hero-actions">
+          <a class="btn btn-accent" href="#produk">Lihat varian produk</a>
+          <a class="btn btn-ghost" href="#cara-kerja">Cara kerjanya</a>
+        </div>
+      </div>
+
+      <figure class="nutrisi-card" aria-labelledby="nutrisi-judul">
+        <figcaption id="nutrisi-judul">Protein kasar (PK)</figcaption>
+        <dl class="bars">
+          <div class="bar-row">
+            <dt>BIS mentah</dt>
+            <dd><span class="bar bar-muted" style="--w: 37%"></span><b>14–18%</b></dd>
+          </div>
+          <div class="bar-row">
+            <dt>BISPro ruminansia</dt>
+            <dd><span class="bar" style="--w: 52%"></span><b>22–25%</b></dd>
+          </div>
+          <div class="bar-row">
+            <dt>BISPro unggas</dt>
+            <dd><span class="bar" style="--w: 58%"></span><b>25–28%</b></dd>
+          </div>
+          <div class="bar-row">
+            <dt>Bungkil kedelai impor</dt>
+            <dd><span class="bar bar-gold" style="--w: 100%"></span><b>44–48%</b></dd>
+          </div>
+        </dl>
+        <p class="note">Angka BISPro adalah target indikatif dari literatur fermentasi BIS. Nilai resmi menunggu uji proksimat di laboratorium terakreditasi.</p>
+      </figure>
+    </div>
+  </section>
+
+  <section id="masalah" class="section">
+    <div class="container">
+      <h2>Pakan mahal, padahal bahan bakunya ada di sini</h2>
+      <div class="grid-2">
+        <article class="card">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/></svg>
+          <h3>Sekitar 70% bahan baku pakan masih impor</h3>
+          <p>Terutama sumber protein seperti bungkil kedelai. Harganya ikut naik-turun mengikuti kurs, sehingga margin peternak tertekan.</p>
+        </article>
+        <article class="card">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v6"/><path d="M5 10c0 6 3 10 7 12 4-2 7-6 7-12-4 0-7-2-7-2s-3 2-7 2Z"/></svg>
+          <h3>Jutaan ton bungkil inti sawit belum terpakai optimal</h3>
+          <p>Serat kasarnya tinggi dan kandungan β-manan membuatnya sulit dicerna ternak kalau diberikan mentah.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section id="cara-kerja" class="section section-tint">
+    <div class="container">
+      <h2>Tiga tahap pengolahan</h2>
+      <ol class="steps">
+        <li class="card">
+          <span class="step-num" aria-hidden="true">1</span>
+          <h3>Fermentasi padat</h3>
+          <p>Mikroba non-patogen (<i>Trichoderma</i> sp., <i>Aspergillus niger</i>, atau <i>Bacillus subtilis</i>) menaikkan protein dan menurunkan serat kasar.</p>
+        </li>
+        <li class="card">
+          <span class="step-num" aria-hidden="true">2</span>
+          <h3>Hidrolisis enzim β-mananase</h3>
+          <p>Enzim memecah β-manan menjadi manan-oligosakarida (MOS), prebiotik alami pengganti antibiotik pemacu pertumbuhan (AGP).</p>
+        </li>
+        <li class="card">
+          <span class="step-num" aria-hidden="true">3</span>
+          <h3>Formulasi bahan lokal</h3>
+          <p>Dicampur dengan dedak padi atau jagung, tepung maggot BSF, tepung tulang atau cangkang, dan minyak nabati.</p>
+        </li>
+      </ol>
+    </div>
+  </section>
+
+  <section id="produk" class="section">
+    <div class="container">
+      <h2>Dua varian sesuai ternak</h2>
+      <div class="grid-2">
+        <article class="card product">
+          <p class="tag">Ruminansia</p>
+          <h3>Untuk sapi dan kambing</h3>
+          <ul class="spec">
+            <li><span>Protein kasar</span><b>22–25%</b></li>
+            <li><span>Serat kasar</span><b>10–12%</b></li>
+            <li><span>TDN</span><b>≥72%</b></li>
+          </ul>
+        </article>
+        <article class="card product">
+          <p class="tag tag-gold">Unggas</p>
+          <h3>Untuk ayam dan bebek</h3>
+          <ul class="spec">
+            <li><span>Protein kasar</span><b>25–28%</b></li>
+            <li><span>Serat kasar</span><b>7–9%</b></li>
+            <li><span>Energi metabolis</span><b>2.300–2.500 kkal/kg</b></li>
+          </ul>
+        </article>
+      </div>
+      <p class="note center">Tersedia dalam kemasan karung 25 kg dan pembelian curah untuk pabrik pakan. Seluruh angka nutrisi adalah target indikatif.</p>
+    </div>
+  </section>
+
+  <section id="dampak" class="section section-dark">
+    <div class="container">
+      <h2>Yang ingin kami capai</h2>
+      <ul class="stats">
+        <li><b>30–50%</b><span>porsi bungkil kedelai impor yang digantikan dalam ransum</span></li>
+        <li><b>20–30%</b><span>target penghematan biaya komponen protein ransum, divalidasi lewat demplot</span></li>
+        <li><b>0,8–1,2 t</b><span>estimasi awal reduksi emisi CO<sub>2</sub>e per ton BISPro</span></li>
+      </ul>
+      <p class="note">Bahan baku diambil dari produsen sawit di Bogor, Sukabumi, dan Banten, dekat dengan pilot plant di koridor Bogor–Depok, supaya ongkos angkut tetap rendah.</p>
+    </div>
+  </section>
+
+  <section id="kerja-sama" class="section">
+    <div class="container cta">
+      <h2>Mau ikut uji coba demplot?</h2>
+      <p>Kami membuka kerja sama dengan peternak, koperasi, Kelompok Tani Ternak, pabrik pakan, dan divisi CSR/ESG perusahaan sawit.</p>
+      <a class="btn btn-accent" href="mailto:rafadarussalam9@gmail.com?subject=Kerja%20sama%20BISPro">Kirim email ke tim BISPro</a>
+      <p class="contact-alt">atau tulis langsung ke <a href="mailto:rafadarussalam9@gmail.com">rafadarussalam9@gmail.com</a></p>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="container footer-inner">
+    <p><b>BISPro</b> · Tim IZIINNNNN, Universitas Indonesia</p>
+    <p>Business Plan Competition Catalyst Summit 2026</p>
+  </div>
+</footer>
+{% endblock %}
+
+{% block scripts %}<script src="{% static 'js/menu.js' %}" defer></script>{% endblock %}
