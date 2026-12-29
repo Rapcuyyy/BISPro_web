@@ -1,7 +1,8 @@
 // Halaman peta BISPro: daftar lokasi + peta Leaflet dengan beberapa layer.
 // Data diambil dari endpoint di Location/views.py (format GeoJSON).
-// Setiap tipe punya layer sendiri dan bisa tampil bersamaan. Tab di panel hanya menentukan daftar
-// dan pencarian terdekat. Desktop: panel kiri + popup Leaflet. HP (<= 860px): peta fixed + bottom sheet.
+// Setiap tipe punya layer sendiri. Tab di panel menyaring peta dan daftar: tanpa tab terpilih semua tipe
+// tampil; klik tab = hanya tipe itu; klik tab yang sama lagi = kembali ke semua. Legenda, radius, dan
+// lokasi pengguna tidak ikut disaring. Desktop: panel kiri + popup Leaflet. HP (<= 860px): peta fixed + bottom sheet.
 (function () {
   "use strict";
 
@@ -61,7 +62,7 @@
   };
 
   const state = {
-    tipe: TIPE.length ? TIPE[0].tipe : null, // tab awal: tipe pertama yang punya data
+    tipe: null,          // tab terpilih; null = belum ada yang dipilih, semua tipe tampil
     asal: null,          // { lat, lng, label }
     janji: {},           // tipe -> Promise GeoJSON (sekali muat, marker digambar sekali)
     lokasi: new Map(),   // kunci "tipe:id" -> { tipe, p, latlng, marker }
@@ -415,14 +416,16 @@
     return state.janji[tipe];
   }
 
-  function renderDaftar(tipe, features) {
+  // features boleh campuran beberapa tipe: tipe tiap item diambil dari properties.tipe.
+  function renderDaftar(features, label) {
     el.hasil.replaceChildren();
     if (!features.length) {
-      el.hasil.append(buat("li", "hasil-kosong", `Belum ada ${LABEL[tipe]} yang terdaftar.`));
+      el.hasil.append(buat("li", "hasil-kosong", `Belum ada ${label} yang terdaftar.`));
       return;
     }
     features.forEach((f, i) => {
       const p = f.properties;
+      const tipe = p.tipe;
       const k = kunci(tipe, p.id);
       const btn = buat("button", "hasil-item");
       btn.type = "button";
@@ -460,6 +463,16 @@
 
   function nyalakanLayer(tipe) {
     if (lapisan[tipe] && !map.hasLayer(lapisan[tipe])) map.addLayer(lapisan[tipe]); // kontrol layer ikut tercentang
+  }
+
+  // Saringan tab: tampilkan hanya layer tipe terpilih, atau semua kalau tidak ada tab yang dipilih.
+  // Layer radius dan marker lokasi pengguna bukan bagian dari `lapisan`, jadi selalu tetap tampil.
+  function terapkanSaringan() {
+    for (const [tipe, layer] of Object.entries(lapisan)) {
+      const tampil = state.tipe === null || tipe === state.tipe;
+      if (tampil && !map.hasLayer(layer)) map.addLayer(layer);
+      if (!tampil && map.hasLayer(layer)) map.removeLayer(layer); // popup lokasinya ikut ditutup (overlayremove)
+    }
   }
 
   // Pilih lokasi dari daftar atau marker.
@@ -571,58 +584,61 @@
   }
 
   // ---------- Alur utama ----------
-  // Daftar dan pencarian terdekat untuk tab yang dipilih. Marker semua tipe tetap di layer masing-masing.
-  async function muat({ pas = true } = {}) {
+  // Isi daftar untuk saringan saat ini: satu tipe (tab terpilih) atau semua tipe.
+  // Kalau ada lokasi asal, hasil terdekat tiap tipe digabung lalu diurutkan dari yang paling dekat.
+  // Setiap pemanggilan punya reqId; hasil yang datang terlambat dibuang, jadi klik cepat berkali-kali
+  // tidak membuat daftar berbeda dari titik yang tampil.
+  async function muat({ pas = true, animate } = {}) {
     const reqId = ++state.requestId;
     const tipe = state.tipe;
+    const tipeDimuat = tipe ? [tipe] : TIPE.map((t) => t.tipe);
+    const label = tipe ? LABEL[tipe] : "lokasi";
+    const asal = state.asal;
     el.hasil.setAttribute("aria-busy", "true");
-    setStatus(state.asal ? `Mengurutkan ${LABEL[tipe]} dari ${state.asal.label}…` : `Memuat ${LABEL[tipe]}…`);
+    setStatus(asal ? `Mengurutkan ${label} dari ${asal.label}…` : `Memuat ${label}…`);
 
     try {
-      const semua = await ambilTipe(tipe);
-      let daftar = semua.features;
-      const jarakPerKunci = new Map();
-
-      if (state.asal) {
-        const q = new URLSearchParams({ lat: state.asal.lat, lng: state.asal.lng, tipe, limit: LIMIT_DAFTAR });
-        const terdekat = await ambilJSON(`${API.terdekat}?${q}`);
-        daftar = terdekat.features;
-        daftar.forEach((f) => jarakPerKunci.set(kunci(tipe, f.properties.id), f.properties.jarak_km));
+      let daftar;
+      if (asal) {
+        const hasil = await Promise.all(tipeDimuat.map(async (t) => {
+          await ambilTipe(t); // marker tipe ini harus sudah ada supaya jaraknya bisa dicatat
+          const q = new URLSearchParams({ lat: asal.lat, lng: asal.lng, tipe: t, limit: LIMIT_DAFTAR });
+          return (await ambilJSON(`${API.terdekat}?${q}`)).features;
+        }));
+        // sort stabil: jarak sama tetap urut tab
+        daftar = hasil.flat().sort((a, b) => a.properties.jarak_km - b.properties.jarak_km);
+      } else {
+        daftar = (await Promise.all(tipeDimuat.map(ambilTipe))).flatMap((data) => data.features);
       }
       if (reqId !== state.requestId) return; // ada permintaan yang lebih baru
 
       tutupDetail({ fokus: false });
       map.closePopup();
       tandaiAktif(null);
-      for (const [k, jarak] of jarakPerKunci) {
-        const data = state.lokasi.get(k);
-        if (data) data.p.jarak_km = jarak;
+      if (asal) {
+        for (const f of daftar) {
+          const data = state.lokasi.get(kunci(f.properties.tipe, f.properties.id));
+          if (data) data.p.jarak_km = f.properties.jarak_km;
+        }
       }
-      renderDaftar(tipe, daftar);
+      renderDaftar(daftar, label);
       if (pas) {
-        const titik = titikDari(state.asal ? daftar.slice(0, 3) : daftar);
-        if (state.asal) titik.push([state.asal.lat, state.asal.lng]);
-        pasBatas(titik);
+        // Zoom ke titik yang tampil (poligon radius tidak dihitung)
+        const titik = titikDari(asal ? daftar.slice(0, 3) : daftar);
+        if (asal) titik.push([asal.lat, asal.lng]);
+        pasBatas(titik, animate === undefined ? {} : { animate });
       }
 
       const n = daftar.length;
       if (!n) setStatus("");
-      else if (state.asal) setStatus(`${n} ${LABEL[tipe]} diurutkan dari yang terdekat ke ${state.asal.label}.`);
-      else setStatus(`${n} ${LABEL[tipe]}. Gunakan lokasi atau pilih kota untuk melihat jarak.`);
+      else if (asal) setStatus(`${n} ${label} diurutkan dari yang terdekat ke ${asal.label}.`);
+      else setStatus(`${n} ${label}. Gunakan lokasi atau pilih kota untuk melihat jarak.`);
     } catch (err) {
       if (reqId !== state.requestId) return;
       setStatus(err.message || "Gagal memuat data. Coba muat ulang halaman.", true);
     } finally {
       if (reqId === state.requestId) el.hasil.removeAttribute("aria-busy");
     }
-  }
-
-  // Muat semua layer sekaligus, lalu zoom awal mencakup semua titik (tanpa poligon radius).
-  async function zoomAwal() {
-    const reqAwal = state.requestId;
-    const hasil = await Promise.allSettled(TIPE.map((t) => ambilTipe(t.tipe)));
-    if (state.requestId !== reqAwal) return; // pengguna sudah pindah tab atau memilih lokasi
-    pasBatas(hasil.flatMap((h) => (h.status === "fulfilled" ? titikDari(h.value.features) : [])), { animate: false });
   }
 
   function setAsal(lat, lng, label) {
@@ -636,13 +652,13 @@
     muat();
   }
 
-  // Tab: menentukan daftar & pencarian terdekat, dan menyalakan layer-nya tanpa mematikan layer lain.
+  // Tab sebagai saringan: klik tab = hanya tipe itu; klik tab yang sama lagi = lepas, semua tipe tampil;
+  // klik tab lain = langsung pindah. Lokasi asal tidak dihapus.
   el.segments.forEach((btn) =>
     btn.addEventListener("click", () => {
-      nyalakanLayer(btn.dataset.tipe);
-      if (btn.dataset.tipe === state.tipe) return;
-      state.tipe = btn.dataset.tipe;
-      el.segments.forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
+      state.tipe = state.tipe === btn.dataset.tipe ? null : btn.dataset.tipe;
+      el.segments.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.tipe === state.tipe)));
+      terapkanSaringan(); // peta langsung ikut; daftar menyusul lewat muat() (yang terlambat dibuang)
       muat();
     })
   );
@@ -681,9 +697,8 @@
   });
 
   setSheet(state.sheet);
-  if (state.tipe) {
-    muat({ pas: false }); // daftar tab awal
-    zoomAwal();           // semua layer + zoom awal
+  if (TIPE.length) {
+    muat({ animate: false }); // semua tipe: daftar gabungan + zoom awal ke semua titik
     muatRadius();
   } else {
     // Belum ada data aktif sama sekali: pesan sudah tampil dari template, matikan kontrol pencarian.
