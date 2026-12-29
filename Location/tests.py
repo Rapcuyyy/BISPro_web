@@ -1,6 +1,6 @@
 import json
 
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from .models import Konsumen, PemasokSawit, PilotPlant, Toko
@@ -208,3 +208,62 @@ class PrivasiKonsumenTest(DataLokasiMixin, TestCase):
     def test_respons_bisa_diparse_sebagai_json(self):
         for r, _ in self.respons_konsumen():
             json.loads(r.content)
+
+
+# STORAGES di settings memakai CompressedManifestStaticFilesStorage yang butuh collectstatic,
+# jadi tes yang merender halaman memakai storage static biasa.
+STORAGE_TES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+}
+
+
+@override_settings(STORAGES=STORAGE_TES)
+class HalamanPetaTest(TestCase):
+    def ambil(self):
+        r = self.client.get(reverse("location:peta"))
+        self.assertEqual(r.status_code, 200)
+        return r
+
+    def test_semua_tipe_ada_data(self):
+        buat(Toko, "Toko A", -6.6, 106.8)
+        buat(PemasokSawit, "Pemasok A", -6.9, 106.9)
+        buat(Konsumen, "Konsumen A", -6.3, 107.1, jenis=Konsumen.Jenis.FEEDMILL)
+        buat(PilotPlant, "Pilot A", -6.45, 106.8)
+        r = self.ambil()
+        self.assertEqual([t["tipe"] for t in r.context["tipe_tersedia"]], ["toko", "pemasok", "konsumen", "pilot"])
+        for tipe in ("toko", "pemasok", "konsumen", "pilot"):
+            self.assertContains(r, f'data-tipe="{tipe}"', count=1)
+        self.assertContains(r, 'data-tipe="toko" aria-pressed="true"')
+        self.assertContains(r, 'aria-pressed="true"', count=1)
+        self.assertNotContains(r, 'id="kosong-semua"')
+        # Endpoint baru tersedia untuk JS, dan judul mencakup empat tipe
+        self.assertContains(r, reverse("location:api_konsumen"))
+        self.assertContains(r, reverse("location:api_pilot"))
+        self.assertContains(r, "<title>Peta Toko, Pemasok, Konsumen & Pilot Plant · BISPro</title>")
+        config = r.context["config_peta"]
+        self.assertEqual(config["jenis_peternak"], "Peternak mandiri")
+
+    def test_tipe_tanpa_data_aktif_disembunyikan(self):
+        buat(Toko, "Toko Nonaktif", -6.6, 106.8, aktif=False)  # nonaktif tidak dihitung
+        buat(Konsumen, "Konsumen A", -6.3, 107.1)
+        buat(PilotPlant, "Pilot A", -6.45, 106.8)
+        r = self.ambil()
+        self.assertEqual([t["tipe"] for t in r.context["tipe_tersedia"]], ["konsumen", "pilot"])
+        self.assertNotContains(r, 'data-tipe="toko"')
+        self.assertNotContains(r, 'data-tipe="pemasok"')
+        # tab awal = tipe pertama yang punya data
+        self.assertContains(r, 'data-tipe="konsumen" aria-pressed="true"')
+        self.assertContains(r, 'data-tipe="pilot" aria-pressed="false"')
+        # legenda di JS dibangun dari data-config, jadi tipe kosong juga tidak masuk legenda
+        self.assertEqual([t["tipe"] for t in r.context["config_peta"]["tipe"]], ["konsumen", "pilot"])
+
+    def test_semua_kosong(self):
+        buat(Toko, "Toko Nonaktif", -6.6, 106.8, aktif=False)
+        r = self.ambil()
+        self.assertEqual(r.context["tipe_tersedia"], [])
+        self.assertEqual(r.context["config_peta"]["tipe"], [])
+        self.assertContains(r, 'id="kosong-semua"')
+        self.assertContains(r, "Belum ada lokasi yang bisa ditampilkan")
+        self.assertNotContains(r, 'class="segment"')
+        self.assertContains(r, 'id="data-config"')  # JS tetap mendapat config (daftar tipe kosong)

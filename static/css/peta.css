@@ -9,6 +9,7 @@
 }
 .btn-block { width: 100%; }
 .btn[disabled] { opacity: .65; cursor: progress; }
+.is-kosong .btn[disabled], .is-kosong select:disabled { cursor: not-allowed; }
 
 /* Layout: panel kiri + peta kanan */
 .peta-layout {
@@ -25,25 +26,36 @@
 .panel-head { padding: 1.25rem 1.25rem 1rem; border-bottom: 1px solid var(--color-muted); }
 .panel-head h1 { font-size: 1.35rem; margin-bottom: 1rem; }
 
-/* Toggle Toko / Pemasok */
+/* Pilihan jenis lokasi: grid 2x2 (toko, pemasok, konsumen, pilot) */
 .segmented {
-  display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; margin-bottom: 1rem;
-  background: var(--color-muted); border-radius: 999px;
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; padding: 4px; margin-bottom: 1rem;
+  background: var(--color-muted); border-radius: 14px;
 }
+/* Jumlah pilihan ganjil: tombol terakhir selebar grid */
+.segment:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .segment {
   display: inline-flex; align-items: center; justify-content: center; gap: .5rem;
-  min-height: 44px; padding: 0 .75rem;
-  font: inherit; font-weight: 700; font-size: .95rem; color: var(--color-muted-foreground);
-  background: transparent; border: 0; border-radius: 999px; cursor: pointer;
+  min-height: 44px; min-width: 0; padding: .35rem .6rem;
+  font: inherit; font-weight: 700; font-size: .95rem; line-height: 1.2; text-align: center;
+  color: var(--color-muted-foreground);
+  background: transparent; border: 0; border-radius: 10px; cursor: pointer;
   transition: background-color .2s var(--ease), color .2s var(--ease), box-shadow .2s var(--ease);
 }
 .segment:hover { color: var(--color-foreground); }
 .segment[aria-pressed="true"] { background: var(--color-card); color: var(--color-foreground); box-shadow: var(--shadow); }
 
-/* Bentuk penanda: lingkaran = toko, belah ketupat = pemasok (bukan warna saja) */
+/* Bentuk penanda (bukan warna saja):
+   toko = lingkaran, pemasok = belah ketupat, konsumen = kotak, pilot plant = bintang */
 .swatch { display: inline-block; width: 14px; height: 14px; flex: none; border: 2px solid #fff; box-shadow: 0 0 0 1px rgb(20 83 45 / 25%); }
 .swatch-toko { background: var(--color-primary); border-radius: 50%; }
 .swatch-pemasok { background: var(--color-gold); transform: rotate(45deg) scale(.85); border-radius: 2px; }
+.swatch-konsumen { background: var(--color-muted-foreground); border-radius: 2px; }
+.swatch-pilot { width: 18px; height: 18px; margin: -2px; border: 0; box-shadow: none; background: none; }
+.swatch-pilot svg, .marker-pilot svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.swatch-pilot path, .marker-pilot path {
+  fill: var(--color-accent); stroke: #fff; stroke-width: 2.2; stroke-linejoin: round;
+  filter: drop-shadow(0 0 .6px rgb(20 83 45 / 60%));
+}
 .swatch-asal { background: var(--color-primary-dark); border-radius: 50%; box-shadow: 0 0 0 3px rgb(20 83 45 / 25%); }
 
 .field { margin-top: .9rem; }
@@ -58,6 +70,10 @@
 
 .status { min-height: 1.4em; margin: .75rem 0 0; font-size: .9rem; color: var(--color-muted-foreground); }
 .status.is-error { color: #B91C1C; }
+.kosong-semua {
+  margin: 0 0 1rem; padding: .9rem 1rem; font-size: .95rem; color: var(--color-foreground);
+  background: var(--color-background); border: 1px solid var(--color-border); border-radius: var(--radius-small);
+}
 
 /* Daftar hasil */
 .hasil { list-style: none; margin: 0; padding: .5rem; overflow-y: auto; flex: 1; }
@@ -85,8 +101,14 @@
 .marker span { display: block; width: 100%; height: 100%; border: 3px solid #fff; box-shadow: 0 1px 4px rgb(0 0 0 / 35%); }
 .marker-toko span { background: var(--color-primary); border-radius: 50%; }
 .marker-pemasok span { background: var(--color-gold); border-radius: 3px; transform: rotate(45deg) scale(.82); }
+.marker-konsumen span { background: var(--color-muted-foreground); border-radius: 4px; }
+.swatch-pilot path { stroke: var(--color-primary-dark); stroke-width: 1; filter: none; }
+.marker-pilot path { stroke-width: 2.4; filter: drop-shadow(0 1px 2px rgb(0 0 0 / 45%)); }
 .marker-asal span { background: var(--color-primary-dark); border-radius: 50%; box-shadow: 0 0 0 6px rgb(20 83 45 / 22%); }
 .marker.is-aktif span { box-shadow: 0 0 0 4px var(--color-accent), 0 1px 4px rgb(0 0 0 / 35%); }
+/* Pilot plant (SVG) sudah berwarna aksen, jadi saat aktif diperbesar dan diberi tepi gelap */
+.marker-pilot.is-aktif svg { transform: scale(1.3); }
+.marker-pilot.is-aktif path { stroke: var(--color-primary-dark); stroke-width: 2.6; }
 
 /* Popup */
 .leaflet-container { font-family: var(--font); }
@@ -142,12 +164,17 @@
   .sheet-handle:focus-visible { outline-offset: -4px; }
   .grabber { width: 44px; height: 5px; border-radius: 999px; background: #94A3B8; }
 
-  .sheet-body { display: block; overflow-y: auto; overscroll-behavior: contain; }
+  /* Area scroll hanya setinggi bagian sheet yang terlihat (dikurangi pegangan 32px),
+     supaya item terakhir tetap bisa di-scroll saat sheet di posisi half/peek. */
+  .sheet-body {
+    display: block; overflow-y: auto; overscroll-behavior: contain;
+    max-height: calc(var(--sheet-offset, 50dvh) - 32px);
+  }
   .view-daftar { display: block; }
   .view-daftar[hidden] { display: none; }
   .panel-head { padding-top: .25rem; }
   .panel-head h1 { font-size: 1.2rem; margin-bottom: .75rem; }
-  .segment { white-space: nowrap; padding: 0 .5rem; font-size: .9rem; }
+  .segment { padding: .35rem .5rem; font-size: .9rem; }
   .hasil { overflow: visible; padding-bottom: 1.5rem; }
 
   /* Detail lokasi di dalam sheet */

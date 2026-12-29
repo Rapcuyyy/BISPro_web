@@ -6,10 +6,18 @@
 
   const API = window.BISPRO_API;
   const KOTA = JSON.parse(document.getElementById("data-kota").textContent);
+  // Dari view peta(): tipe yang punya data aktif (urut toko, pemasok, konsumen, pilot) dan label jenis peternak.
+  const CONFIG = JSON.parse(document.getElementById("data-config").textContent);
+  const TIPE = CONFIG.tipe;
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const mobile = window.matchMedia("(max-width: 860px)");
 
-  const LABEL = { toko: "toko", pemasok: "pemasok sawit" };
+  const LABEL = { toko: "toko", pemasok: "pemasok sawit", konsumen: "konsumen", pilot: "pilot plant" };
+  const LIMIT_DAFTAR = 500; // sama dengan LIMIT_MAKS di views.py, supaya daftar tidak terpotong
+
+  // Bintang untuk pilot plant (dipakai di marker, swatch daftar, dan legenda).
+  const SVG_BINTANG =
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6 6.6.8-4.9 4.5 1.3 6.5L12 17l-5.9 3.3 1.3-6.5-4.9-4.5 6.6-.8z"/></svg>';
 
   const el = {
     panel: document.getElementById("panel"),
@@ -20,6 +28,8 @@
     detailIsi: document.getElementById("detail-isi"),
     detailBack: document.getElementById("detail-back"),
     segmented: document.querySelector(".segmented"),
+    kosongSemua: document.getElementById("kosong-semua"),
+    judul: document.getElementById("panel-judul"),
     segments: document.querySelectorAll(".segment"),
     btnLokasi: document.getElementById("btn-lokasi"),
     pilihKota: document.getElementById("pilih-kota"),
@@ -28,7 +38,7 @@
   };
 
   const state = {
-    tipe: "toko",
+    tipe: TIPE.length ? TIPE[0].tipe : null, // tab awal: tipe pertama yang punya data
     asal: null,          // { lat, lng, label }
     cache: {},           // tipe -> GeoJSON semua lokasi
     lokasi: new Map(),   // id -> { p, latlng, marker }
@@ -53,25 +63,49 @@
   const map = L.map("peta", { layers: [osm], zoomControl: true }).setView([-6.55, 106.75], 9);
   L.control.layers({ Peta: osm, Satelit: satelit }, null, { position: "topright" }).addTo(map);
 
+  // Swatch kecil yang bentuknya sama dengan marker tiap tipe.
+  function buatSwatch(tipe) {
+    const span = document.createElement("span");
+    span.className = `swatch swatch-${tipe}`;
+    span.setAttribute("aria-hidden", "true");
+    if (tipe === "pilot") span.innerHTML = SVG_BINTANG; // SVG statis
+    return span;
+  }
+
+  // Legenda hanya untuk tipe yang punya data, ditambah penanda lokasi pengguna.
   const legenda = L.control({ position: "bottomleft" });
   legenda.onAdd = () => {
     const div = L.DomUtil.create("div", "legenda");
-    // Teks statis, tidak ada data dari pengguna/database.
-    div.innerHTML =
-      '<div><span class="swatch swatch-toko"></span>Toko BISPro</div>' +
-      '<div><span class="swatch swatch-pemasok"></span>Pemasok sawit</div>' +
-      '<div><span class="swatch swatch-asal"></span>Lokasi kamu</div>';
+    const baris = [...TIPE.map((t) => [t.tipe, t.label]), ["asal", "Lokasi kamu"]];
+    for (const [tipe, label] of baris) {
+      const item = document.createElement("div");
+      item.append(buatSwatch(tipe), label);
+      div.append(item);
+    }
     return div;
   };
-  legenda.addTo(map);
+  if (TIPE.length) legenda.addTo(map); // tanpa data sama sekali, legenda tidak perlu
 
   const lapisanLokasi = L.layerGroup().addTo(map);
   let markerAsal = null;
 
   const ikon = (kelas, ukuran) =>
     L.divIcon({ className: `marker ${kelas}`, html: "<span></span>", iconSize: [ukuran, ukuran] });
-  const IKON = { toko: ikon("marker-toko", 22), pemasok: ikon("marker-pemasok", 24), asal: ikon("marker-asal", 20) };
-  const IKON_AKTIF = { toko: ikon("marker-toko is-aktif", 22), pemasok: ikon("marker-pemasok is-aktif", 24) };
+  const ikonBintang = (kelas) =>
+    L.divIcon({ className: `marker ${kelas}`, html: SVG_BINTANG, iconSize: [26, 26] });
+  const IKON = {
+    toko: ikon("marker-toko", 22),
+    pemasok: ikon("marker-pemasok", 24),
+    konsumen: ikon("marker-konsumen", 20),
+    pilot: ikonBintang("marker-pilot"),
+    asal: ikon("marker-asal", 20),
+  };
+  const IKON_AKTIF = {
+    toko: ikon("marker-toko is-aktif", 22),
+    pemasok: ikon("marker-pemasok is-aktif", 24),
+    konsumen: ikon("marker-konsumen is-aktif", 20),
+    pilot: ikonBintang("marker-pilot is-aktif"),
+  };
 
   const animasi = () => !reducedMotion.matches;
 
@@ -114,7 +148,12 @@
     const nama = buat(headingId ? "h2" : "p", "popup-nama", p.nama);
     if (headingId) nama.id = headingId;
     wrap.append(nama, buat("p", "popup-jenis", p.jenis));
-    wrap.append(buat("p", "popup-baris", `${p.alamat}, ${p.kota}`));
+    // Alamat bisa kosong (konsumen), jadi gabungkan hanya bagian yang terisi.
+    const tempat = [p.alamat, p.kota].filter(Boolean).join(", ");
+    if (tempat) wrap.append(buat("p", "popup-baris", tempat));
+    // Peternak: server sudah membulatkan koordinatnya, jadi titiknya hanya perkiraan.
+    const perkiraan = p.tipe === "konsumen" && p.jenis === CONFIG.jenis_peternak;
+    if (perkiraan) wrap.append(buat("p", "popup-baris popup-perkiraan", "Lokasi perkiraan (sekitar 1 km)"));
     if (p.no_hp) {
       const baris = buat("p", "popup-baris");
       const tel = buat("a", null, p.no_hp);
@@ -123,6 +162,7 @@
       wrap.append(baris);
     }
     if (p.jarak_km != null) wrap.append(buat("p", "popup-baris", `Jarak garis lurus ${formatJarak(p.jarak_km)}`));
+    if (perkiraan) return wrap; // tidak ada petunjuk arah ke lokasi perkiraan
     const arah = buat("a", "popup-arah", "Petunjuk arah");
     arah.href = `https://www.google.com/maps/dir/?api=1&destination=${latlng.lat},${latlng.lng}`;
     arah.target = "_blank";
@@ -135,7 +175,9 @@
   function batasSheet() {
     const tinggi = el.panel.getBoundingClientRect().height;
     // "peek" menampilkan pegangan + judul + toggle Toko/Pemasok (atau judul detail).
-    const acuan = el.detail.hidden ? el.segmented : el.detailIsi.querySelector(".popup-jenis") || el.detailBack;
+    const acuan = el.detail.hidden
+      ? el.segmented || el.kosongSemua || el.judul
+      : el.detailIsi.querySelector(".popup-jenis") || el.detailBack;
     const peek = Math.min(
       tinggi,
       acuan.getBoundingClientRect().bottom - el.panel.getBoundingClientRect().top + el.sheetBody.scrollTop + 14
@@ -291,9 +333,7 @@
       const btn = buat("button", "hasil-item");
       btn.type = "button";
       btn.dataset.id = p.id;
-      const swatch = buat("span", `swatch swatch-${state.tipe}`);
-      swatch.setAttribute("aria-hidden", "true");
-      btn.append(swatch);
+      btn.append(buatSwatch(state.tipe));
       btn.append(buat("span", "hasil-nama", state.asal ? `${i + 1}. ${p.nama}` : p.nama));
       btn.append(buat("span", "hasil-jarak", p.jarak_km != null ? formatJarak(p.jarak_km) : ""));
       btn.append(buat("span", "hasil-meta", `${p.jenis} · ${p.kota}`));
@@ -328,13 +368,19 @@
     }
 
     // Desktop: popup Leaflet seperti sebelumnya
+    const bukaPopup = () =>
+      L.popup({ offset: [0, -10] }).setLatLng(data.latlng).setContent(isiDetail(data.p, data.latlng)).openOn(map);
     if (dariMarker) {
       el.hasil.querySelector(`.hasil-item[data-id="${id}"]`)
         ?.scrollIntoView({ block: "nearest", behavior: animasi() ? "smooth" : "auto" });
+      bukaPopup();
     } else {
+      // Buka popup setelah peta selesai bergeser, supaya auto-pan Leaflet menghitung dari posisi akhir
+      // (kalau dibuka saat animasi berjalan, popup bisa terpotong di tepi peta).
+      map.stop();
+      map.once("moveend", bukaPopup);
       geser(data.latlng, Math.max(map.getZoom(), 13));
     }
-    L.popup({ offset: [0, -10] }).setLatLng(data.latlng).setContent(isiDetail(data.p, data.latlng)).openOn(map);
   }
 
   function pasBatas(features) {
@@ -364,7 +410,7 @@
       const jarakPerId = new Map();
 
       if (state.asal) {
-        const q = new URLSearchParams({ lat: state.asal.lat, lng: state.asal.lng, tipe, limit: 50 });
+        const q = new URLSearchParams({ lat: state.asal.lat, lng: state.asal.lng, tipe, limit: LIMIT_DAFTAR });
         const terdekat = await ambilJSON(`${API.terdekat}?${q}`);
         daftar = terdekat.features;
         daftar.forEach((f) => jarakPerId.set(f.properties.id, f.properties.jarak_km));
@@ -441,5 +487,13 @@
   });
 
   setSheet(state.sheet);
-  muat();
+  if (state.tipe) {
+    muat();
+  } else {
+    // Belum ada data aktif sama sekali: pesan sudah tampil dari template, matikan kontrol pencarian.
+    el.panel.classList.add("is-kosong");
+    el.btnLokasi.disabled = true;
+    el.pilihKota.disabled = true;
+    setStatus("");
+  }
 })();

@@ -108,10 +108,36 @@ def error(pesan, status=400):
     return JsonResponse({"error": pesan}, status=status)
 
 
+# Urutan pilihan di halaman peta. Tab awal = tipe pertama yang punya data aktif.
+PILIHAN_TIPE = [
+    ("toko", "Toko BISPro"),
+    ("pemasok", "Pemasok sawit"),
+    ("konsumen", "Konsumen"),
+    ("pilot", "Pilot plant"),
+]
+
+
 @require_GET
 def peta(request):
-    """GET /location/ : halaman peta. Datanya diambil lewat endpoint api/ di bawah."""
-    return render(request, "location/peta.html", {"kota_pilihan": KOTA_PILIHAN})
+    """
+    GET /location/ : halaman peta. Datanya diambil lewat endpoint api/ di bawah.
+    Hanya tipe yang punya data aktif yang ditampilkan sebagai pilihan dan di legenda.
+    """
+    tipe_tersedia = [
+        {"tipe": tipe, "label": label}
+        for tipe, label in PILIHAN_TIPE
+        if MODEL_PER_TIPE[tipe].objects.filter(aktif=True).exists()
+    ]
+    config = {
+        "tipe": tipe_tersedia,
+        # Label jenis yang dikirim API untuk peternak (dipakai untuk "Lokasi perkiraan" di popup).
+        "jenis_peternak": Konsumen.Jenis.PETERNAK.label,
+    }
+    return render(request, "location/peta.html", {
+        "kota_pilihan": KOTA_PILIHAN,
+        "tipe_tersedia": tipe_tersedia,
+        "config_peta": config,
+    })
 
 
 @require_GET
