@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 {% load static %}
 
-{% block title %}Peta Toko, Pemasok, Konsumen & Pilot Plant · BISPro{% endblock %}
-{% block description %}Cari toko BISPro terdekat, serta lokasi pemasok bungkil inti sawit, konsumen, dan pilot plant BISPro.{% endblock %}
+{% block title %}Peta Pilot Plant, Pemasok, Konsumen & Mitra QC · BISPro{% endblock %}
+{% block description %}Peta pilot plant BISPro beserta radius 10, 25, dan 50 km, pemasok bahan hulu, konsumen dan agen, mitra QC & lab, serta toko BISPro terdekat.{% endblock %}
 
 {% block head %}
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
@@ -43,16 +43,17 @@
 
       {% if tipe_tersedia %}
       {# Hanya tipe yang punya data aktif (ditentukan di view peta). #}
-      <div class="segmented" role="group" aria-label="Jenis lokasi: toko, pemasok sawit, konsumen, atau pilot plant">
+      {# Tab menentukan daftar dan pencarian terdekat; layer di peta diatur lewat kontrol layer. #}
+      <div class="segmented" role="group" aria-label="Daftar yang ditampilkan: pilih jenis lokasi">
         {% for t in tipe_tersedia %}
         <button type="button" class="segment" data-tipe="{{ t.tipe }}" aria-pressed="{% if forloop.first %}true{% else %}false{% endif %}">
-          <span class="swatch swatch-{{ t.tipe }}" aria-hidden="true">{% if t.tipe == "pilot" %}<svg viewBox="0 0 24 24"><path d="M12 2.5l2.9 6 6.6.8-4.9 4.5 1.3 6.5L12 17l-5.9 3.3 1.3-6.5-4.9-4.5 6.6-.8z"/></svg>{% endif %}</span>{{ t.label }}
+          <span class="swatch swatch-{{ t.tipe }}" aria-hidden="true">{% if t.tipe == "pilot" %}<svg viewBox="0 0 24 24"><path d="M12 2.5l2.9 6 6.6.8-4.9 4.5 1.3 6.5L12 17l-5.9 3.3 1.3-6.5-4.9-4.5 6.6-.8z"/></svg>{% elif t.tipe == "qc" %}<svg viewBox="0 0 24 24"><path d="M12 3.5l9.5 16.5h-19z"/></svg>{% endif %}</span>{{ t.label }}
         </button>
         {% endfor %}
       </div>
       {% else %}
       <p class="kosong-semua" id="kosong-semua">
-        Belum ada lokasi yang bisa ditampilkan. Data toko, pemasok, konsumen, dan pilot plant sedang disiapkan.
+        Belum ada lokasi yang bisa ditampilkan. Data pilot plant, pemasok, konsumen, dan mitra QC sedang disiapkan.
       </p>
       {% endif %}
 
@@ -91,7 +92,7 @@
   </aside>
 
   <div class="peta-wrap">
-    <div id="peta" class="peta" role="region" aria-label="Peta lokasi toko, pemasok sawit, konsumen, dan pilot plant BISPro"></div>
+    <div id="peta" class="peta" role="region" aria-label="Peta pilot plant BISPro dan radiusnya, pemasok hulu, konsumen dan agen, mitra QC dan lab, serta toko BISPro"></div>
   </div>
 </main>
 
@@ -108,7 +109,10 @@
     pemasok: "{% url 'location:api_pemasok' %}",
     konsumen: "{% url 'location:api_konsumen' %}",
     pilot: "{% url 'location:api_pilot' %}",
+    qc: "{% url 'location:api_qc' %}",
     terdekat: "{% url 'location:api_terdekat' %}",
+    // File statis hasil impor_lokasi (hanya geometry dan radius_km).
+    radius: "{% static 'data/buffer_radius.geojson' %}",
   };
 </script>
 <script src="{% static 'js/peta.js' %}" defer></script>
