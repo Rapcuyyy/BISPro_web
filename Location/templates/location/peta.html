@@ -14,11 +14,7 @@
 <header class="site-header">
   <div class="container-wide nav">
     <a class="brand" href="{% url 'landing_page' %}" aria-label="BISPro, ke beranda">
-      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
-        <ellipse cx="16" cy="19" rx="9" ry="10" fill="currentColor"/>
-        <path d="M16 9c0-4 3-6 7-6-1 4-3 6-7 6Z" fill="#CA8A04"/>
-        <path d="M16 9c0-3-2-5-5-5 0 3 2 5 5 5Z" fill="#CA8A04"/>
-      </svg>
+      <img class="brand-mark" src="{% static 'img/logo_bispro_128.png' %}" alt="" width="36" height="36">
       BISPro
     </a>
     <a class="btn btn-small btn-ghost" href="{% url 'landing_page' %}">
